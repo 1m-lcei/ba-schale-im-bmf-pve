@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f7fb" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Apply the saved preference before styles load to avoid a light-theme flash.
+      (() => {
+        let preference = 'system';
+        try {
+          const saved = JSON.parse(localStorage.getItem('ba-schale-im-bmf-pve-settings') ?? 'null');
+          if (saved?.version === 1 && (saved.theme === 'light' || saved.theme === 'dark')) preference = saved.theme;
+        } catch {
+          // Storage can be unavailable; the system theme still works.
+        }
+        const dark = preference === 'dark' || (preference === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#131c2b' : '#f5f7fb';
+      })();
+    </script>
+    <meta name="description" content="総決算の盤面を記録して次の一手を探し、CPUのペロ帝と同じ盤面で対戦できるツール。" />
+    <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/perotei.svg" />
+    <title>ペロ決算 次の一手＆CPU対戦</title>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar" id="top">
+        <div class="brand-group">
+          <a class="brand" href="#top" aria-label="ペロ決算 次の一手＆CPU対戦の先頭へ">
+            <img class="brand-mark" src="/perotei.svg" width="38" height="38" alt="" />
+            <strong><span class="brand-title-part">ペロ決算</span> <span class="brand-title-part">次の一手＆CPU対戦</span></strong>
+          </a>
+          <img id="achievement-badge" src="/achievement-complete.png" width="228" height="260" alt="全実績を達成" hidden />
+        </div>
+        <nav class="mode-buttons" aria-label="プレイモード">
+          <button type="button" class="mode-button" id="helper-tab" aria-pressed="true" title="次の一手モードに切り替える">次の一手</button>
+          <button type="button" class="mode-button" id="duel-tab" aria-pressed="false" title="対局モードに切り替える">対局</button>
+          <span class="mode-underline" aria-hidden="true"></span>
+        </nav>
+        <div class="header-actions">
+          <button type="button" class="theme-toggle" id="theme-toggle" aria-label="テーマを切り替える" title="テーマを切り替える" hidden>
+            <svg class="sun" aria-hidden="true"><use href="/icons.svg#sun" /></svg>
+            <svg class="moon" aria-hidden="true"><use href="/icons.svg#moon" /></svg>
+          </button>
+          <details class="top-menu" id="top-menu">
+            <summary id="menu-summary" aria-label="メニュー">☰ <span>メニュー</span></summary>
+            <div class="menu-panel">
+              <fieldset class="theme-settings">
+                <legend>テーマ</legend>
+                <div class="theme-options">
+                  <label><input type="radio" name="theme" value="system" checked />システム</label>
+                  <label><input type="radio" name="theme" value="light" />ライト</label>
+                  <label><input type="radio" name="theme" value="dark" />ダーク</label>
+                </div>
+              </fieldset>
+              <button type="button" id="open-achievements" commandfor="achievements-dialog" command="show-modal" aria-haspopup="dialog" aria-controls="achievements-dialog">実績を見る</button>
+              <button type="button" id="open-about" commandfor="about-dialog" command="show-modal" aria-haspopup="dialog" aria-controls="about-dialog">このサイトについて</button>
+            </div>
+          </details>
+        </div>
+      </header>
+      <main id="app"></main>
+      <div id="app-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+      <div id="achievement-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+    </div>
+    <dialog id="preset-dialog" aria-labelledby="preset-title" aria-describedby="preset-help" closedby="any">
+      <div class="dialog-head"><h2 id="preset-title">備品の組み合わせ</h2><form method="dialog" class="dialog-close"><button type="submit" class="secondary" id="preset-close" aria-label="閉じる"><svg aria-hidden="true"><use href="/icons.svg#close" /></svg></button></form></div>
+      <p id="preset-help">盤面と同じ形・個数を選んでください。<span id="preset-reset-note" hidden>別の構成を選ぶと、両モードの盤面と「ひとつ戻す」の履歴がリセットされます。</span></p>
+      <div id="preset-options"></div>
+    </dialog>
+    <dialog id="achievements-dialog" aria-labelledby="achievements-title" closedby="any">
+      <div class="dialog-head"><h2 id="achievements-title" tabindex="-1" autofocus>実績</h2><form method="dialog" class="dialog-close"><button type="submit" class="secondary" id="achievements-close" aria-label="閉じる"><svg aria-hidden="true"><use href="/icons.svg#close" /></svg></button></form></div>
+      <div class="achievement-grid" id="achievement-list"></div>
+    </dialog>
+    <dialog id="about-dialog" aria-labelledby="about-title" closedby="any">
+      <form method="dialog" class="dialog-close"><button type="submit" class="secondary" id="about-close" aria-label="閉じる"><svg aria-hidden="true"><use href="/icons.svg#close" /></svg></button></form>
+      <div class="about-brand">
+        <svg class="about-mark" aria-hidden="true"><use href="/perotei.svg#app-icon" /></svg>
+        <h2 id="about-title" tabindex="-1" autofocus><span class="brand-title-part">ペロ決算</span> <span class="brand-title-part">次の一手＆CPU対戦</span></h2>
+      </div>
+      <p>総決算の盤面を記録して次の一手を探し、CPUのペロ帝と同じ盤面で対戦できるツールです。</p>
+      <p class="about-note">「ブルーアーカイブ」の非公式ファンツールです。公式の運営元とは関係ありません。</p>
+      <p class="about-note">盤面の計算はブラウザー内で行います。テーマ、選んだ備品の組み合わせ、対戦実績はこのブラウザーに保存されます。</p>
+      <nav class="about-links" aria-label="関連リンク">
+        <a href="https://1m-lcei.github.io/" target="_blank" rel="noopener noreferrer">
+          <svg class="link-icon" aria-hidden="true"><use href="/icons.svg#home" /></svg>
+          ポータルサイト
+        </a>
+        <a href="https://x.com/1m_lcei" target="_blank" rel="noopener noreferrer">
+          <svg class="link-icon" aria-hidden="true"><use href="/icons.svg#x" /></svg>
+          連絡先
+        </a>
+      </nav>
+      <div class="about-notices">
+        <a id="open-notices" href="./runner/CREDITS.txt" aria-haspopup="dialog" aria-controls="notices-dialog">権利表記</a>
+        <button type="button" commandfor="image-notices-dialog" command="show-modal" aria-haspopup="dialog" aria-controls="image-notices-dialog">権利表記（画像）</button>
+      </div>
+    </dialog>
+    <dialog id="notices-dialog" aria-labelledby="notices-title" closedby="any">
+      <div class="dialog-head"><h2 id="notices-title" tabindex="-1" autofocus>権利表記</h2><form method="dialog" class="dialog-close"><button type="submit" class="secondary" aria-label="閉じる"><svg aria-hidden="true"><use href="/icons.svg#close" /></svg></button></form></div>
+      <p><a id="notices-file" href="./runner/THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener noreferrer">ライセンス全文を新しいタブで開く</a></p>
+      <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: The scrollable license text needs keyboard focus. -->
+      <section id="notices-text" tabindex="0" aria-label="ライセンス本文"></section>
+    </dialog>
+    <dialog id="image-notices-dialog" aria-labelledby="image-notices-title" closedby="any">
+      <div class="dialog-head"><h2 id="image-notices-title" tabindex="-1" autofocus>権利表記（画像）</h2><form method="dialog" class="dialog-close"><button type="submit" class="secondary" aria-label="閉じる"><svg aria-hidden="true"><use href="/icons.svg#close" /></svg></button></form></div>
+      <p lang="en">Happy 100th Day! Celebration Digital Merch (NEXON)</p>
+    </dialog>
+    <div id="achievement-ticker" class="achievement-ticker" popover="manual" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

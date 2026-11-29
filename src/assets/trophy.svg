@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <title>トロフィー</title>
+  <symbol id="trophy-symbol" viewBox="0 0 64 64">
+    <path d="M17 8h30v8h9v7c0 11-8 16-18 17-1 4-2 7-3 9h10v7H19v-7h10c-1-2-2-5-3-9C16 39 8 34 8 23v-7h9V8Zm0 14h-3v1c0 6 3 9 8 10-3-3-5-6-5-11Zm30 0c0 5-2 8-5 11 5-1 8-4 8-10v-1h-3Z" />
+  </symbol>
+</svg>

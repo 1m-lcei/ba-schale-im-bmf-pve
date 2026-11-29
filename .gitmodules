@@ -1,0 +1,3 @@
+[submodule "dependencies/SchaleImRunner"]
+	path = dependencies/SchaleImRunner
+	url = https://github.com/1m-lcei/SchaleImRunner.git

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+  "files": {
+    "includes": [
+      "src/**",
+      "tests/**",
+      "!tests/fixtures",
+      "tools/build-runner.mjs",
+      "tools/build-netwasm.mjs",
+      "tools/runner-provenance.mjs",
+      "tools/browser-notices.mjs",
+      "*.json",
+      "*.ts",
+      "*.mjs",
+      "index.html",
+      "!!**/.tmp"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120,
+    "lineEnding": "lf"
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended"
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "off"
+      }
+    }
+  }
+}

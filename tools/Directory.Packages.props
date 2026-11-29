@@ -1,0 +1,6 @@
+<Project>
+  <Import Project="../dependencies/SchaleImRunner/Directory.Packages.props" />
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
+  </ItemGroup>
+</Project>

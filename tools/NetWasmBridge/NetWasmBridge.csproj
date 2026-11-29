@@ -1,0 +1,19 @@
+<Project Sdk="NetWasm.Sdk/0.15.2">
+  <PropertyGroup>
+    <TargetFramework>net11.0-netwasm</TargetFramework>
+    <OutputType>JsModule</OutputType>
+    <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Diagnostics.cs" Condition="'$(NetWasmTrialDiagnostics)' != 'true'" />
+    <Compile Include="../RunnerBridge/Program.cs" />
+    <Compile Include="../../dependencies/SchaleImRunner/src/SchaleImRunner/**/*.cs" Exclude="../../dependencies/SchaleImRunner/src/SchaleImRunner/obj/**;../../dependencies/SchaleImRunner/src/SchaleImRunner/bin/**;../../dependencies/SchaleImRunner/src/SchaleImRunner/Program.cs;../../dependencies/SchaleImRunner/src/SchaleImRunner/RunnerCommands.cs;../../dependencies/SchaleImRunner/src/SchaleImRunner/Execution/WindowsProcessLimit.cs;../../dependencies/SchaleImRunner/src/SchaleImRunner/Cuda/**;../../dependencies/SchaleImRunner/src/SchaleImRunner/Execution/RunnerServices.cs;../../dependencies/SchaleImRunner/src/SchaleImRunner/Execution/RunCoordinator.cs" />
+    <Compile Include="../../dependencies/SchaleImRunner/src/SchaleImRunner/Cuda/IObservationBackend.cs" />
+
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="ZLogger" />
+  </ItemGroup>
+</Project>

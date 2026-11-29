@@ -1,0 +1,35 @@
+{
+  "name": "ba-schale-im-bmf-pve",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "engines": {
+    "bun": "1.4.5"
+  },
+  "scripts": {
+    "dev": "bun run build:runner && bun --bun vite --host 127.0.0.1",
+    "dev:dotnet": "bun run build:runner:dotnet && bun --bun vite --mode dotnet --host 127.0.0.1",
+    "build:runner": "bun tools/build-runner.mjs",
+    "build:runner:dotnet": "bun tools/build-runner.mjs dotnet",
+    "build:netwasm": "bun tools/build-netwasm.mjs",
+    "format": "bun --bun biome format --write .",
+    "lint": "bun --bun biome check .",
+    "build": "bun run build:runner && bun --bun tsc --noEmit && bun --bun vite build",
+    "build:dotnet": "bun run build:runner:dotnet && bun --bun tsc --noEmit && bun --bun vite build --mode dotnet",
+    "preview": "bun --bun vite preview --host 127.0.0.1",
+    "test": "bun test --timeout=120000 tests/game.test.ts tests/achievements.test.ts tests/pet-strokes.test.ts tests/perotei.test.ts tests/runner-provenance.test.mjs",
+    "test:browser": "bun run build && bun run test:runner && bun test --max-concurrency=1 tests/browser.e2e.test.ts tests/duel.e2e.test.ts tests/appearance.e2e.test.ts",
+    "test:achievements:e2e": "bun run build && bun test --max-concurrency=1 tests/achievements.e2e.test.ts",
+    "test:runner": "bun tests/runner.browser.mjs",
+    "benchmark:browser": "bun tests/runner.browser.mjs",
+    "benchmark:netwasm": "bun tests/netwasm-compare.browser.mjs",
+    "test:appearance": "bun test --max-concurrency=1 tests/appearance.e2e.test.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^26.6.11",
+    "playwright": "^1.65.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

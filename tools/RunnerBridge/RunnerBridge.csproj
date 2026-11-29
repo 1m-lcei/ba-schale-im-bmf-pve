@@ -1,0 +1,35 @@
+<Project>
+  <PropertyGroup>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <!-- RunnerOracle references the same bridge with an empty RuntimeIdentifier. -->
+    <BridgeSdk>Microsoft.NET.Sdk</BridgeSdk>
+    <BridgeSdk Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">Microsoft.NET.Sdk.WebAssembly</BridgeSdk>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="$(BridgeSdk)" />
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <StartupObject>Program</StartupObject>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AppendRuntimeIdentifierToOutputPath>true</AppendRuntimeIdentifierToOutputPath>
+    <WasmFingerprintAssets>false</WasmFingerprintAssets>
+    <CompressionEnabled>false</CompressionEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <OpeningBookFile Include="../../dependencies/SchaleImRunner/data/opening-books/depth4/PS09-L08-d4.book.json" />
+    <OpeningBookFile Include="../../dependencies/SchaleImRunner/data/opening-books/depth4/PS11-L08-d4.book.json" />
+    <OpeningBookFile Include="../../dependencies/SchaleImRunner/data/opening-books/depth4/PS17-L08-d4.book.json" />
+    <OpeningBookFile Include="../../dependencies/SchaleImRunner/data/opening-books/depth4/PS18-L08-d4.book.json" />
+    <OpeningBookFile Include="../../dependencies/SchaleImRunner/data/opening-books/depth4/PS20-G10-d4.book.json" />
+    <Content Include="@(OpeningBookFile)" Link="wwwroot/opening-books/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" Condition="'$(RuntimeIdentifier)' == 'browser-wasm'" />
+    <Content Include="@(OpeningBookFile)" Link="opening-books/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="'$(RuntimeIdentifier)' != 'browser-wasm'" />
+    <Compile Include="../../dependencies/SchaleImRunner/src/SchaleImRunner/**/*.cs" Exclude="../../dependencies/SchaleImRunner/src/SchaleImRunner/obj/**;../../dependencies/SchaleImRunner/src/SchaleImRunner/bin/**;../../dependencies/SchaleImRunner/src/SchaleImRunner/Program.cs" />
+    <EmbeddedResource Include="../../dependencies/SchaleImRunner/src/SchaleImRunner/Cuda/exact.ptx" LogicalName="SchaleImRunner.Cuda.exact.ptx" />
+    <PackageReference Include="ConsoleAppFramework" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="ZLogger" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="$(BridgeSdk)" />
+</Project>
