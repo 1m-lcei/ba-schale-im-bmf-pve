@@ -48,7 +48,6 @@ a:focus-visible,
 input:focus-visible,
 button:focus-visible,
 select:focus-visible,
-.cell:focus-visible,
 #duel-progress:focus-visible,
 #duel-result:focus-visible {
   outline: 3px solid light-dark(#357ac8, #84bfff);
@@ -206,9 +205,6 @@ select:focus-visible,
   text-align: left;
   font-size: 12px;
   font-weight: 800;
-}
-.menu-panel button:hover {
-  background: light-dark(#edf5fb, #2c415a);
 }
 #achievements-dialog {
   width: min(100% - 32px, 470px);
@@ -1319,6 +1315,10 @@ p {
   padding: 10px 14px;
   max-width: 100%;
 }
+.preset-option {
+  padding: 20px 14px 12px;
+  text-align: left;
+}
 #preset-select:hover,
 .preset-option:hover {
   border-color: light-dark(#7da4c3, #86b5de);
@@ -1389,10 +1389,6 @@ p {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
-.preset-option {
-  padding: 20px 14px 12px;
-  text-align: left;
-}
 .preset-option[aria-pressed="true"] {
   border-color: light-dark(#357ac8, #84bfff);
   box-shadow: inset 0 0 0 1px light-dark(#357ac8, #84bfff);
@@ -1455,7 +1451,8 @@ p {
 .theme-toggle[hidden] {
   display: none;
 }
-.theme-toggle:hover {
+.theme-toggle:hover,
+.menu-panel button:hover {
   background: light-dark(#edf5fb, #2c415a);
 }
 .theme-toggle svg {
