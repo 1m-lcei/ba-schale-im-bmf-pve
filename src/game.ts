@@ -132,7 +132,7 @@ export class Game {
         this.#result = player.finished && cpu.finished ? 'draw' : player.finished ? 'win' : 'loss';
         const medals: AchievementId[] = [1];
         if (this.#result === 'win') medals.push(3);
-        if (this.#preset.id === 'PS20' && player.finished && player.openings === 31) medals.push(4);
+        if (player.finished && player.openings === 31) medals.push(4);
         if (
           this.#result === 'win' &&
           cpu.items.reduce(
@@ -154,8 +154,7 @@ export class Game {
     if (this.#result !== 'loss' || this.#busy || this.#player.finished)
       throw new Error('Only an unfinished losing board can continue');
     this.#player = open(this.#player, this.#board, cell, this.#preset.area);
-    if (this.#preset.id === 'PS20' && this.#player.finished && this.#player.openings === 31)
-      return this.#achievements.record([4]);
+    if (this.#player.finished && this.#player.openings === 31) return this.#achievements.record([4]);
     return [];
   }
 

@@ -273,15 +273,25 @@ test('each preset validates its shapes and finishes at its occupied area', async
     assert.equal(game.result, 'draw', preset.id);
     assert.equal(game.player.openings, preset.area, preset.id);
     assert.equal(game.player.items.length, preset.itemCount, preset.id);
-    assert.equal(game.achievements[4], false, preset.id);
+    assert.equal(game.achievements[4], preset.area === 31, preset.id);
     const nearWin = new Game(placed, preset, new AchievementStore(awards));
-    const miss = Array.from({ length: 45 }, (_, cell) => cell).find((cell) => !occupied.includes(cell));
-    assert.ok(miss !== undefined);
+    const emptyCells = Array.from({ length: 45 }, (_, cell) => cell).filter((cell) => !used.has(cell));
     for (const cell of occupied)
-      await nearWin.open(cell, (state) => (state.opened.length === 0 ? miss : choose(state)));
+      await nearWin.open(cell, (state) => (state.opened.length === 0 ? emptyCells[0] : choose(state)));
     assert.equal(nearWin.result, 'win', preset.id);
     assert.equal(nearWin.achievements[5], true, preset.id);
-    assert.equal(nearWin.achievements[4], false, preset.id);
+    assert.equal(nearWin.achievements[4], preset.area === 31, preset.id);
+
+    if (preset.area < 31) {
+      const loss = new Game(placed, preset, new AchievementStore(awards));
+      const moves = [...emptyCells.slice(0, 31 - preset.area), ...occupied];
+      for (const cell of moves.slice(0, preset.area)) await loss.open(cell, choose);
+      assert.equal(loss.result, 'loss', preset.id);
+      assert.equal(loss.achievements[4], false, preset.id);
+      for (const cell of moves.slice(preset.area)) await loss.continueAfterLoss(cell);
+      assert.equal(loss.achievements[4], true, preset.id);
+    }
+
     const wrong = placed.map((item) => ({ ...item, cells: [...item.cells] }));
     wrong[0].cells.pop();
     assert.throws(() => new Game(wrong, preset, new AchievementStore(awards)));
