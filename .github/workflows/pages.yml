@@ -27,6 +27,7 @@ jobs:
         with:
           global-json-file: global.json
 
+      - run: dotnet workload restore tools/NetWasmBridge/NetWasmBridge.csproj
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run test

@@ -46,6 +46,7 @@ git submodule status
 指定版の.NET SDKをインストールした後、次を実行する。既定のNetWasmビルドは必要なツールをNuGetから復元する。
 
 ```powershell
+dotnet workload restore tools/NetWasmBridge/NetWasmBridge.csproj
 bun install --frozen-lockfile
 bun dev
 ```
