@@ -513,7 +513,7 @@ function renderHelperConfirm(): string {
       : draft.kind === null
         ? `${draft.cells.length}マスの長方形`
         : `${sizes[draft.kind]}備品${draft.cells.length}マス`;
-  return `<section class="card helper-confirm-bar"><div data-announcement><span class="recommend-label">確定前の選択</span><strong id="draft-summary">${summary}</strong><p id="draft-error" class="${problem ? 'draft-error' : ''}">${problem}</p></div><div class="draft-actions"><button class="text-button" id="cancel-draft">取り消す</button><button class="primary" id="helper-confirm" ${problem ? 'disabled' : ''}>確定</button></div></section>`;
+  return `<section class="card helper-confirm-bar"><div data-announcement><span class="recommend-label">確定前の選択</span>\n<strong id="draft-summary">${summary}</strong>\n<p id="draft-error" class="${problem ? 'draft-error' : ''}">${problem}</p></div><div class="draft-actions"><button class="text-button" id="cancel-draft">取り消す</button><button class="primary" id="helper-confirm" ${problem ? 'disabled' : ''}>確定</button></div></section>`;
 }
 function renderHelperInput(): string {
   const alreadyOpen = selected !== null && helper.opened.includes(selected);
@@ -729,7 +729,7 @@ function render(duelFallbacks: string[] = [], focusFrom?: string): void {
   duelButton.setAttribute('aria-pressed', String(mode === 'duel'));
   app.innerHTML = `<section class="preset-picker" aria-label="備品の組み合わせ"><button type="button" id="preset-select" commandfor="preset-dialog" command="show-modal" data-current-preset="${preset.id}" aria-haspopup="dialog" aria-controls="preset-dialog" aria-label="備品の組み合わせを変更：${presetDescription(preset)}">${renderPresetShapes(preset)}<span class="preset-change">変更 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></span></button>${mode === 'helper' ? `<span class="preset-strategy"><small>採用戦略</small>${STRATEGY_NAMES[preset.strategy]}</span>` : ''}</section><div class="layout"><div class="main-stack">
       <section class="card card-pad"><dl class="stat-line"><div class="stat"><dt>${mode === 'helper' ? '記録したマス' : '開封したマス'}</dt><dd><strong>${state.opened.length}<em>/ 45</em></strong></dd></div><div class="stat"><dt>見つけた備品</dt><dd><strong>${state.items.length}<em>/ ${preset.itemCount}</em></strong></dd></div>${mode === 'duel' ? `<div class="stat"><dt>現在の手数</dt><dd><strong>${game ? state.opened.length : '–'}</strong></dd></div>` : ''}</dl>${renderBoard(state, 'player-board', mode === 'helper' ? nextCell : null)}<div class="legend">${mode === 'helper' ? '<span><i class="swatch recommend"></i>おすすめ</span>' : '<span><i class="swatch known"></i>位置が判明・未開封</span>'}<span><i class="swatch open"></i>${mode === 'helper' ? '記録済み備品' : '開封済み備品'}</span><span><i class="swatch empty"></i>空マス</span></div></section>
-      ${mode === 'helper' ? `${renderHelperConfirm()}<section class="card recommend-card" aria-label="次の一手" aria-busy="${adviceBusy}">${renderMascot('normal', true)}<p class="recommend-bubble" ${nextCell !== null || adviceStatus ? 'data-announcement' : ''}><span class="recommend-speaker">ペロ帝</span><strong class="recommend-text">${nextCell === null ? adviceStatus || '—' : label(nextCell)}</strong>${nextCell === null ? '' : ' を開けるペロ'}</p></section>` : `${renderResult()}${renderDuelInput()}`}
+      ${mode === 'helper' ? `${renderHelperConfirm()}<section class="card recommend-card" aria-label="次の一手" aria-busy="${adviceBusy}">${renderMascot('normal', true)}<p class="recommend-bubble" ${nextCell !== null || adviceStatus ? 'data-announcement' : ''}><span class="recommend-speaker">ペロ帝</span>\n<strong class="recommend-text">${nextCell === null ? adviceStatus || '—' : label(nextCell)}</strong>${nextCell === null ? '' : ' を開けるペロ'}</p></section>` : `${renderResult()}${renderDuelInput()}`}
     </div><aside class="side-stack">${mode === 'helper' ? renderHelperInput() : `<section class="card rival-card"><div class="rival-banner"><button type="button" id="pet-perotei" class="pet-perotei" aria-label="ペロ帝" ${game ? '' : 'disabled'}>${renderMascot(game?.result === 'loss' ? 'excited' : game?.result === 'win' ? 'sad' : cpuMood)}</button><div><h2 class="rival-name">ペロ帝</h2><p class="rival-line" data-announcement>「${duelLine}」</p></div></div></section>`}
       <section class="card card-pad" aria-label="発見した備品">${mode === 'helper' ? '<div class="card-head"><h2>発見した備品</h2></div>' : ''}${renderInventory(state)}</section>
     </aside></div>`;
@@ -737,7 +737,7 @@ function render(duelFallbacks: string[] = [], focusFrom?: string): void {
   refreshPetting();
   // Keep the live region mounted while the visible app is redrawn.
   const announcement = Array.from(app.querySelectorAll<HTMLElement>('[data-announcement]'), (element) =>
-    element.innerText.trim(),
+    element.textContent.trim(),
   )
     .filter(Boolean)
     .join('\n');

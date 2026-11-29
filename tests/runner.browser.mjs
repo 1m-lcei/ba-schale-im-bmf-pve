@@ -72,7 +72,7 @@ try {
         { timeout: 120000 },
       )
       .catch(async (error) => {
-        console.error(errors, await page.locator('#app').innerText());
+        console.error(errors, await page.locator('#app').textContent());
         throw error;
       });
     const results = await page.evaluate(

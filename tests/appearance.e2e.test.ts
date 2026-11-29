@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
+import { renderedText } from './rendered-text';
 
 const project = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const base = 'http://127.0.0.1:5196';
@@ -213,7 +214,7 @@ async function assertExternalIcons(page: Page, pathPrefix = '/'): Promise<void> 
 }
 
 async function assertAboutContent(page: Page): Promise<void> {
-  assert.equal(await page.locator('#about-title').innerText(), 'ペロ決算 次の一手＆CPU対戦');
+  assert.equal(await renderedText(page.locator('#about-title')), 'ペロ決算 次の一手＆CPU対戦');
   assert.equal(await page.locator('#about-dialog p').filter({ hasText: 'ペロ決算 次の一手＆CPU対戦' }).count(), 0);
   const links = await page.locator('#about-dialog .about-links a').evaluateAll((elements) =>
     elements.map((element) => {
@@ -297,9 +298,9 @@ async function assertAbout(page: Page, width: number): Promise<void> {
     assert.equal(await dialog.locator('a[href="https://1m-lcei.github.io/"]').count(), 1);
     assert.equal(await dialog.locator('a[href="https://x.com/1m_lcei"]').count(), 1);
     assert.equal(await dialog.locator('a[href*="github.com"]').count(), 0, 'no guessed repository link');
-    assert.match(await dialog.innerText(), /ペロ決算/);
-    assert.match(await dialog.innerText(), /非公式/);
-    assert.match(await dialog.innerText(), /ファン/);
+    assert.ok(await dialog.getByText('ペロ決算', { exact: true }).isVisible());
+    assert.ok(await dialog.getByText(/非公式/).isVisible());
+    assert.ok(await dialog.getByText(/ファン/).isVisible());
     assert.ok(await dialog.locator('img, svg').count(), 'About includes the tool icon');
     await assertAboutContent(page);
     await assertFits(page, '#about-dialog');
@@ -501,7 +502,7 @@ test('About and appearance remain accessible on desktop and narrow touch screens
         await page.waitForFunction(
           () => getComputedStyle(document.querySelector('#achievement-ticker') as Element).opacity === '1',
         );
-        assert.match(await ticker.innerText(), /実績を解除しました/);
+        assert.ok(await ticker.getByText('実績を解除しました', { exact: true }).isVisible());
         assert.match((await page.locator('#achievement-status').textContent()) ?? '', /実績を解除しました/);
       } finally {
         await app.close();
@@ -659,7 +660,7 @@ test('keyboard input, persistent announcements and forced colors preserve usable
     await page.setViewportSize({ width: 320, height: 844 });
     const status = await page.locator('#app-status').elementHandle();
     assert.ok(status);
-    assert.match((await status.textContent()) ?? '', /a5/);
+    assert.match((await status.textContent()) ?? '', /ペロ帝\na5 を開けるペロ/);
     assert.equal(await page.locator('#helper-tab').getAttribute('aria-pressed'), 'true');
     const legend = page.locator('.legend span');
     assert.deepEqual(await legend.allTextContents(), ['おすすめ', '記録済み備品', '空マス']);
@@ -683,7 +684,7 @@ test('keyboard input, persistent announcements and forced colors preserve usable
     assert.equal(await page.locator('[data-kind="0"]').evaluate((button) => button === document.activeElement), true);
     await page.keyboard.press('Tab');
     assert.equal(await page.locator('[data-kind="1"]').evaluate((button) => button === document.activeElement), true);
-    assert.match((await status.textContent()) ?? '', /1×2備品2マス/);
+    assert.match((await status.textContent()) ?? '', /確定前の選択\n1×2備品2マス/);
     await page.locator('#helper-confirm').focus();
     await page.keyboard.press('Enter');
     await page.locator('.recommend-card[aria-busy="false"]').waitFor();

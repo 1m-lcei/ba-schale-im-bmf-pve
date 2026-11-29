@@ -12,6 +12,7 @@ import { Game } from '../src/game';
 import { getPreset } from '../src/presets';
 import { loadAchievementDefinitions } from '../tools/achievements';
 import { readAchievements } from './achievement-storage';
+import { renderedText } from './rendered-text';
 
 declare global {
   interface Window {
@@ -259,7 +260,10 @@ async function selectAndOpen(page: Page, cell: number): Promise<number> {
   const known = await page
     .locator('#player-board [data-cell].item-known')
     .evaluateAll((cells) => cells.map((entry) => Number((entry as HTMLElement).dataset.cell)));
-  const found = Number((await page.locator('.stat-line .stat strong').nth(1).innerText()).split('/')[0]);
+  const found = await page
+    .locator('.stat-line .stat strong')
+    .nth(1)
+    .evaluate((stat) => Number(stat.firstChild?.textContent));
   const recover = known.length > 0 && (found === 8 || cell === Math.min(...known));
   if (recover) {
     await page.locator('#duel-recover').click();
@@ -278,7 +282,7 @@ async function selectAndOpen(page: Page, cell: number): Promise<number> {
   if (recover) assert.ok(known.includes(difference[0]), 'recovery opens a publicly known cell');
   else assert.equal(difference[0], cell);
   assert.equal(
-    await page.getByText('現在の手数', { exact: true }).locator('+ dd').innerText(),
+    await page.getByText('現在の手数', { exact: true }).locator('+ dd').textContent(),
     String(before.length + 1),
   );
   return difference[0];
@@ -341,14 +345,14 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
     const helperCalls = await page.evaluate(() => window.recommendCalls);
     await page.locator('#duel-tab').click();
     await page.locator('#duel-open').waitFor();
-    assert.equal(await page.locator('.rival-name').innerText(), 'ペロ帝');
-    assert.equal(await page.locator('.rival-line').innerText(), '「対戦よろしくお願いしますペロ」');
+    assert.equal(await page.locator('.rival-name').textContent(), 'ペロ帝');
+    assert.equal(await page.locator('.rival-line').textContent(), '「対戦よろしくお願いしますペロ」');
     assert.equal(await page.locator('.rival-banner .mascot .crest').isVisible(), true);
     assert.equal(await page.locator('.rival-banner .mascot .eyes i').count(), 2);
     const pet = page.locator('#pet-perotei');
     assert.equal(await pet.getAttribute('aria-label'), 'ペロ帝');
     assert.equal(await pet.getAttribute('title'), null);
-    assert.equal(await pet.innerText(), '');
+    assert.equal(await renderedText(pet), '');
     const idlePetStyle = await pet.evaluate((button) => {
       const style = getComputedStyle(button);
       return [style.backgroundColor, style.cursor];
@@ -374,7 +378,7 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
     assert.notEqual(await earnedPet(), true, 'hover and click do not award the achievement');
     assert.equal(await page.locator('#pet-feedback, .pet-heart, .pet-nuzzle').count(), 0);
     const beforePet = await openedCells(page);
-    const roundBeforePet = await page.locator('.stat-line .stat strong').nth(2).innerText();
+    const roundBeforePet = await page.locator('.stat-line .stat strong').nth(2).textContent();
     const callsBeforePet = await page.evaluate(() => window.recommendCalls);
     await page.mouse.move(x, y);
     await page.mouse.down();
@@ -423,9 +427,9 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
     await page.mouse.up();
     assert.equal(await pet.evaluate((button) => button.classList.contains('petting')), false);
     assert.deepEqual(await openedCells(page), beforePet);
-    assert.equal(await page.locator('.stat-line .stat strong').nth(2).innerText(), roundBeforePet);
+    assert.equal(await page.locator('.stat-line .stat strong').nth(2).textContent(), roundBeforePet);
     assert.equal(await page.evaluate(() => window.recommendCalls), callsBeforePet);
-    assert.doesNotMatch(await page.locator('.preset-picker').innerText(), /マス|戦略/);
+    assert.doesNotMatch(await renderedText(page.locator('.preset-picker')), /マス|戦略/);
     const inventory = page.getByRole('region', { name: '発見した備品' });
     assert.equal(await inventory.locator('.inventory-row').count(), 3);
     assert.equal(await inventory.getByRole('heading').count(), 0);
@@ -453,13 +457,13 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
       button?.click();
       button?.click();
     });
-    assert.match(await page.locator('#duel-open').innerText(), /ペロ帝の番/);
+    assert.match((await page.locator('#duel-open').textContent()) ?? '', /ペロ帝の番/);
     await page.waitForFunction(
       () => document.querySelector('.stat-line .stat strong')?.firstChild?.textContent === '1',
     );
     assert.deepEqual(await openedCells(page), [0]);
-    assert.equal(await page.locator('.rival-line').innerText(), '「……」');
-    assert.equal(await page.locator('.stat-line .stat strong').nth(2).innerText(), '1');
+    assert.equal(await page.locator('.rival-line').textContent(), '「……」');
+    assert.equal(await page.locator('.stat-line .stat strong').nth(2).textContent(), '1');
     await page.locator('#helper-tab').focus();
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#helper-tab').getAttribute('aria-pressed'), 'true');
@@ -467,7 +471,7 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
     assert.equal(await page.locator('.recommend-text').isVisible(), true);
     await page.locator('#duel-tab').click();
     assert.deepEqual(await openedCells(page), [0], 'switching modes preserves the ongoing duel');
-    assert.equal(await page.locator('.stat-line .stat strong').nth(2).innerText(), '1');
+    assert.equal(await page.locator('.stat-line .stat strong').nth(2).textContent(), '1');
     assert.equal(await page.locator('.cpu-board').count(), 0);
     assert.equal(await page.locator('#player-board [data-cell="1"].item-known').count(), 1);
     assert.equal(await page.locator('#player-board [data-cell="0"].item-open').count(), 1);
@@ -498,7 +502,7 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
       () => document.querySelector('.stat-line .stat strong')?.firstChild?.textContent === '2',
     );
     assert.deepEqual(await openedCells(page), [0, 1]);
-    assert.equal(await page.locator('.stat-line .stat strong').nth(2).innerText(), '2');
+    assert.equal(await page.locator('.stat-line .stat strong').nth(2).textContent(), '2');
 
     let checkedRecoveryOnly = false;
     for (let i = 2; i < occupied.length; i++) {
@@ -515,30 +519,33 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
         !checkedRecoveryOnly &&
         i > 0 &&
         (await page.locator('#player-board .item-open').count()) > 0 &&
-        (await page.locator('.stat-line .stat strong').nth(1).innerText()).startsWith('8')
+        (await page.locator('.stat-line .stat strong').nth(1).textContent())?.startsWith('8')
       ) {
         checkedRecoveryOnly = true;
         assert.equal(await page.locator('#player-board [data-cell="8"]').isDisabled(), true);
         assert.equal(await page.locator('#duel-open').isDisabled(), true);
         assert.equal(await page.locator('#duel-recover').isEnabled(), true);
-        assert.match(await page.locator('#duel-recover').innerText(), /判明済みのマスを開ける/);
+        assert.match((await page.locator('#duel-recover').textContent()) ?? '', /判明済みのマスを開ける/);
       }
     }
     assert.equal(checkedRecoveryOnly, true);
-    assert.match(await page.locator('.result-title').innerText(), /あなたの勝ち/);
+    assert.match((await page.locator('.result-title').textContent()) ?? '', /あなたの勝ち/);
     assert.match((await page.locator('#app-status').textContent()) ?? '', /あなたの勝ち！.*あなた 30手で全回収/s);
-    assert.equal(await page.locator('.rival-line').innerText(), '「負けたペロ」');
+    assert.equal(await page.locator('.rival-line').textContent(), '「負けたペロ」');
     const ticker = page.locator('#achievement-ticker');
     assert.equal(await ticker.getAttribute('data-achievement-id'), '1');
     assert.equal(await ticker.isVisible(), true);
-    assert.equal(await ticker.locator('strong').innerText(), ACHIEVEMENTS[indexById[1]].name);
+    assert.equal(await ticker.locator('strong').textContent(), ACHIEVEMENTS[indexById[1]].name);
     await page.screenshot({ path: resolve(screenshots, 'achievement-ticker-desktop.png'), animations: 'disabled' });
     await page.clock.runFor(4500);
     assert.equal(await ticker.getAttribute('data-achievement-id'), '3', 'simultaneous awards are queued');
     await page.clock.runFor(4500);
     assert.equal(await ticker.isVisible(), false);
-    assert.match(await page.locator('.result-score').innerText(), /あなた 30手で全回収 ／ ペロ帝 30手時点で未回収/);
-    assert.doesNotMatch(await page.locator('.rival-card').innerText(), /開封順/);
+    assert.match(
+      (await page.locator('.result-score').textContent()) ?? '',
+      /あなた 30手で全回収 ／ ペロ帝 30手時点で未回収/,
+    );
+    assert.doesNotMatch(await renderedText(page.locator('.rival-card')), /開封順/);
     assert.equal(await page.locator('.cpu-board').count(), 0);
     await page.screenshot({ path: resolve(screenshots, 'duel-win-hidden.png'), fullPage: true });
     await page.locator('#toggle-cpu').click();
@@ -568,13 +575,13 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
     assert.ok(((await achievementCard(page, 3).getAttribute('aria-label')) ?? '').includes('獲得済み'));
     const firstWinEntry = ACHIEVEMENTS.find((entry) => entry.id === 3);
     assert.ok(firstWinEntry);
-    assert.ok((await achievementCard(page, 3).innerText()).includes(firstWinEntry.name));
+    assert.ok(await achievementCard(page, 3).getByText(firstWinEntry.name).isVisible());
     assert.ok(((await achievementCard(page, 4).getAttribute('aria-label')) ?? '').includes('未獲得'));
     const oneMove = achievementCard(page, 5);
     const oneMoveEntry = ACHIEVEMENTS[indexById[5]];
     assert.equal(await oneMove.locator('.trophy-svg.bronze, .trophy-svg.silver, .trophy-svg.gold').count(), 0);
     assert.equal(await oneMove.getAttribute('aria-label'), `${oneMoveEntry.description}、未獲得`);
-    assert.equal(await oneMove.innerText(), oneMoveEntry.description);
+    assert.equal(await renderedText(oneMove), oneMoveEntry.description);
     const grayFill = await oneMove.locator('.trophy-svg').evaluate((trophy) => getComputedStyle(trophy).fill);
     assert.equal((await readAchievements(page)).winStreak, 1);
     await closeAchievements(page);
@@ -585,7 +592,7 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
     await page.locator('#open-achievements').click();
     assert.ok(((await achievementCard(page, 3).getAttribute('aria-label')) ?? '').includes('獲得済み'));
     assert.ok(((await achievementCard(page, 2).getAttribute('aria-label')) ?? '').includes('獲得済み'));
-    assert.ok((await achievementCard(page, 2).innerText()).includes(unlockedPetDescription));
+    assert.ok(await achievementCard(page, 2).getByText(unlockedPetDescription).isVisible());
     await closeAchievements(page);
     await page.locator('#duel-tab').click();
     await page.locator('#duel-open').waitFor();
@@ -593,9 +600,9 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
       assert.equal(await page.locator('.result-title').count(), 0, `draw settled before round ${round + 1}`);
       assert.equal(await selectAndOpen(page, cell), cell, `mirrored move differed in round ${round + 1}`);
     }
-    assert.match(await page.locator('.result-title').innerText(), /引き分け/);
+    assert.match((await page.locator('.result-title').textContent()) ?? '', /引き分け/);
     assert.match((await page.locator('#app-status').textContent()) ?? '', /引き分け！/);
-    assert.equal(await page.locator('.rival-line').innerText(), '「引分けペロ」');
+    assert.equal(await page.locator('.rival-line').textContent(), '「引分けペロ」');
     await page.locator('#toggle-cpu').click();
     assert.equal(await page.locator('.cpu-board [aria-label*="手目"]').count(), path.length);
     assert.equal((await readAchievements(page)).winStreak, 0);
@@ -607,14 +614,14 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
 
     await page.locator('#next-game').click();
     await page.locator('#duel-open').waitFor();
-    assert.equal(await page.locator('.rival-line').innerText(), '「対戦よろしくお願いしますペロ」');
+    assert.equal(await page.locator('.rival-line').textContent(), '「対戦よろしくお願いしますペロ」');
     assert.equal((await readAchievements(page))[2], true);
     const oneMovePath = [...empty.slice(0, path.length - occupied.length - 1), ...occupied];
     assert.equal(oneMovePath.length, path.length - 1);
     for (const cell of oneMovePath) await selectAndOpen(page, cell);
-    assert.match(await page.locator('.result-title').innerText(), /あなたの勝ち/);
+    assert.match((await page.locator('.result-title').textContent()) ?? '', /あなたの勝ち/);
     assert.match(
-      await page.locator('.result-score').innerText(),
+      (await page.locator('.result-score').textContent()) ?? '',
       new RegExp(`あなた ${path.length - 1}手で全回収 ／ ペロ帝 ${path.length - 1}手時点で未回収`),
     );
     await page.locator('#toggle-cpu').click();
@@ -661,10 +668,10 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
       assert.ok(next !== undefined);
       await selectAndOpen(page, next);
     }
-    assert.match(await page.locator('.result-title').innerText(), /ペロ帝の勝ち/);
+    assert.match((await page.locator('.result-title').textContent()) ?? '', /ペロ帝の勝ち/);
     assert.match((await page.locator('#app-status').textContent()) ?? '', /ペロ帝の勝ち！/);
-    assert.equal(await page.locator('.rival-line').innerText(), '「勝ったペロ」');
-    const cpuScore = /ペロ帝 (\d+)手/.exec(await page.locator('.result-score').innerText())?.[1];
+    assert.equal(await page.locator('.rival-line').textContent(), '「勝ったペロ」');
+    const cpuScore = /ペロ帝 (\d+)手/.exec((await page.locator('.result-score').textContent()) ?? '')?.[1];
     assert.ok(cpuScore);
     await page.locator('#toggle-cpu').click();
     assert.equal(await page.locator('.cpu-board [aria-label*="手目"]').count(), Number(cpuScore));
@@ -675,11 +682,11 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
       assert.ok(next !== undefined);
       await selectAndOpen(page, next);
     }
-    assert.equal(await page.locator('.result-kicker').innerText(), `対戦結果 · ${cpuScore}手で決着`);
+    assert.equal(await page.locator('.result-kicker').textContent(), `対戦結果 · ${cpuScore}手で決着`);
     assert.equal(await page.locator('.cpu-board [aria-label*="手目"]').count(), Number(cpuScore));
-    assert.match(await page.locator('.result-title').innerText(), /ペロ帝の勝ち/);
-    assert.match(await page.locator('.result-score').innerText(), /あなた 45手で全回収/);
-    assert.equal(await page.locator('.rival-line').innerText(), '「勝ったペロ」');
+    assert.match((await page.locator('.result-title').textContent()) ?? '', /ペロ帝の勝ち/);
+    assert.match((await page.locator('.result-score').textContent()) ?? '', /あなた 45手で全回収/);
+    assert.equal(await page.locator('.rival-line').textContent(), '「勝ったペロ」');
     assert.equal(errors.length, 0);
     await context.close();
 
@@ -695,7 +702,7 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
     await keyboardPage.locator('#top-menu summary').click();
     await keyboardPage.locator('#open-achievements').click();
     const petCard = achievementCard(keyboardPage, 2);
-    assert.equal(await petCard.locator('small').innerText(), petEntry.description);
+    assert.equal(await petCard.locator('small').textContent(), petEntry.description);
     assert.equal(await petCard.getAttribute('aria-label'), `${petEntry.description}、未獲得`);
     await closeAchievements(keyboardPage);
     await keyboardPet.focus();
@@ -716,7 +723,7 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
     await keyboardPage.locator('#top-menu summary').click();
     await keyboardPage.locator('#open-achievements').click();
     assert.equal(
-      await petCard.locator('small').innerText(),
+      await petCard.locator('small').textContent(),
       `${medalNames[petEntry.medal]}・${unlockedPetDescription}`,
     );
     assert.ok(((await petCard.getAttribute('aria-label')) ?? '').includes(unlockedPetDescription));

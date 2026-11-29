@@ -12,6 +12,7 @@ import { PRESETS } from '../src/presets';
 import { storedAchievementRecord } from './achievement-storage';
 import { encodeAchievements } from '../src/achievement-storage';
 import type { Board } from '../src/model';
+import { renderedText } from './rendered-text';
 
 declare global {
   interface Window {
@@ -160,7 +161,7 @@ async function selectPreset(page: Page, id: string): Promise<void> {
 
 async function assertPresetPicker(page: Page, hasRecords = false): Promise<void> {
   const currentPreset = await page.locator('#preset-select').getAttribute('data-current-preset');
-  assert.doesNotMatch(await page.locator('.preset-picker').innerText(), /マス/);
+  assert.doesNotMatch(await renderedText(page.locator('.preset-picker')), /マス/);
   await page.locator('#preset-select').focus();
   await page.keyboard.press('Enter');
   assert.equal(await page.locator('#preset-dialog').evaluate((dialog) => dialog.matches('dialog:modal')), true);
@@ -174,7 +175,7 @@ async function assertPresetPicker(page: Page, hasRecords = false): Promise<void>
   const descriptions: string[] = [];
   for (const preset of PRESETS) {
     const option = page.locator(`#preset-dialog [data-preset="${preset.id}"]`);
-    const text = await option.innerText();
+    const text = await renderedText(option);
     descriptions.push(text);
     assert.doesNotMatch(text, /PS\d{2}|L08|G10|戦略|選択中/);
     const shapeDescription = preset.kinds
@@ -200,7 +201,7 @@ async function assertPresetPicker(page: Page, hasRecords = false): Promise<void>
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= (page.viewportSize()?.width ?? 0));
   }
   assert.equal(new Set(descriptions).size, PRESETS.length, 'shape/count choices are distinct');
-  assert.doesNotMatch(await page.locator('body').innerText(), /PS\d{2}|\bL08\b|\bG10\b/);
+  assert.doesNotMatch(await renderedText(page.locator('body')), /PS\d{2}|\bL08\b|\bG10\b/);
   const viewportWidth = page.viewportSize()?.width;
   if (viewportWidth === 1440 || viewportWidth === 390)
     await page.screenshot({ path: resolve(screenshots, `preset-picker-${viewportWidth}.png`) });
@@ -226,8 +227,8 @@ async function assertCompactHeader(page: Page): Promise<void> {
   assert.equal(await page.locator('.brand').isVisible(), true);
   assert.equal(await page.locator('#top-menu summary').isVisible(), true);
   assert.equal(await page.locator('#app h2').filter({ hasText: 'プレイモード' }).count(), 0);
-  assert.equal(await page.locator('.topbar #helper-tab').innerText(), '次の一手');
-  assert.equal(await page.locator('.topbar #duel-tab').innerText(), '対局');
+  assert.equal(await page.locator('.topbar #helper-tab').textContent(), '次の一手');
+  assert.equal(await page.locator('.topbar #duel-tab').textContent(), '対局');
   const header = await page.locator('.topbar').boundingBox();
   const brand = await page.locator('.brand').boundingBox();
   const menu = await page.locator('#top-menu summary').boundingBox();
@@ -380,21 +381,21 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     await assertCompactHeader(page);
     await page.screenshot({ path: resolve(screenshots, 'desktop-compact-header.png') });
     assert.equal(await page.locator('#player-board [data-cell]').count(), 45);
-    const initialMove = await page.locator('.recommend-text').innerText();
-    assert.match(initialMove, /^[a-i][1-5]$/);
+    const initialMove = await page.locator('.recommend-text').textContent();
+    assert.match(initialMove ?? '', /^[a-i][1-5]$/);
     assert.equal(await page.title(), 'ペロ決算 次の一手＆CPU対戦');
-    assert.equal(await page.locator('.recommend-speaker').innerText(), 'ペロ帝');
+    assert.equal(await page.locator('.recommend-speaker').textContent(), 'ペロ帝');
     assert.equal(await page.locator('.recommend-icon .crest').isVisible(), true);
     assert.equal(await page.locator('.recommend-icon .eyes i').count(), 2);
     assert.equal(await page.locator('#pet-perotei').count(), 0, 'helper mascot cannot be petted');
-    assert.equal(await page.locator('.recommend-bubble').innerText(), `ペロ帝\n${initialMove} を開けるペロ`);
-    assert.equal(await page.locator('#input-title').innerText(), '記録');
+    assert.equal(await renderedText(page.locator('.recommend-bubble')), `ペロ帝\n${initialMove} を開けるペロ`);
+    assert.equal(await page.locator('#input-title').textContent(), '記録');
     await page.locator('#top-menu summary').focus();
     await page.keyboard.press('Enter');
     await page.locator('#open-achievements').focus();
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#achievements-dialog').isVisible(), true);
-    assert.equal(await page.locator('#achievements-title').innerText(), '実績');
+    assert.equal(await page.locator('#achievements-title').textContent(), '実績');
     await page.locator('#achievement-list .achievement').first().waitFor();
     const decoration = await page.evaluate(() => {
       const heading = document.querySelector<HTMLElement>('#achievements-dialog .dialog-head');
@@ -479,7 +480,7 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     await page.locator('#cancel-draft').click();
     await firstCell.focus();
     await page.keyboard.press('Enter');
-    assert.match(await page.locator('#draft-summary').innerText(), /空マス1マス/);
+    assert.match((await page.locator('#draft-summary').textContent()) ?? '', /空マス1マス/);
     assert.equal(await openedCount(page), 0);
     assert.equal(await page.locator('#player-board [data-cell="0"].draft').count(), 1);
     await page.screenshot({ path: resolve(screenshots, 'desktop-helper-pending.png'), fullPage: true });
@@ -487,13 +488,13 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     await page.keyboard.press('Enter');
     await page.locator('#player-board [data-cell="0"].empty').waitFor();
     assert.equal(await openedCount(page), 1);
-    assert.equal(await page.locator('#player-board [data-cell="0"]').innerText(), '1');
+    assert.equal(await page.locator('#player-board [data-cell="0"]').textContent(), '1');
     assert.match((await page.locator('#player-board [data-cell="0"]').getAttribute('aria-label')) ?? '', /1番目/);
     await page.locator('.recommend-card[aria-busy="false"]').waitFor();
-    assert.match(await page.locator('.recommend-text').innerText(), /^[a-i][1-5]$/);
+    assert.match((await page.locator('.recommend-text').textContent()) ?? '', /^[a-i][1-5]$/);
 
     await dragMouse(page, 10, 20);
-    assert.match(await page.locator('#draft-summary').innerText(), /2×2備品4マス/);
+    assert.match((await page.locator('#draft-summary').textContent()) ?? '', /2×2備品4マス/);
     assert.equal(await openedCount(page), 1);
     assert.equal(await page.locator('#player-board .item-open.kind-1').count(), 0);
     await page.locator('#helper-confirm').click();
@@ -501,7 +502,7 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     assert.equal(await page.locator('#player-board .item-known.kind-1').count(), 0);
     assert.equal(await openedCount(page), 5);
     for (const cell of [10, 11, 19, 20])
-      assert.equal(await page.locator(`#player-board [data-cell="${cell}"]`).innerText(), '2');
+      assert.equal(await page.locator(`#player-board [data-cell="${cell}"]`).textContent(), '2');
     await page
       .locator('.recommend-text')
       .filter({ hasText: /^[a-i][1-5]$/ })
@@ -509,12 +510,12 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     await page.screenshot({ path: resolve(screenshots, 'desktop-helper-item.png'), fullPage: true });
 
     await dragMouse(page, 10, 20);
-    assert.match(await page.locator('#draft-error').innerText(), /重な/);
+    assert.match((await page.locator('#draft-error').textContent()) ?? '', /重な/);
     assert.equal(await page.locator('#helper-confirm').isDisabled(), true);
     assert.equal(await openedCount(page), 5);
     await page.locator('#cancel-draft').click();
     await dragMouse(page, 0, 20);
-    assert.match(await page.locator('#draft-error').innerText(), /形ではありません/);
+    assert.match((await page.locator('#draft-error').textContent()) ?? '', /形ではありません/);
     assert.equal(await page.locator('#helper-confirm').isDisabled(), true);
     assert.equal(await openedCount(page), 5);
     await page.locator('#cancel-draft').click();
@@ -531,30 +532,30 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     await dragMouse(page, 10, 20);
     await page.locator('#helper-confirm').click();
     await page.locator('#player-board [data-cell="0"]').click();
-    assert.equal(await page.locator('#player-board [data-cell="0"]').innerText(), '');
-    assert.equal(await page.locator('#player-board [data-cell="10"]').innerText(), '1');
+    assert.equal(await page.locator('#player-board [data-cell="0"]').textContent(), '');
+    assert.equal(await page.locator('#player-board [data-cell="10"]').textContent(), '1');
     await page.locator('#helper-confirm').click();
     await dragMouse(page, 30, 31);
-    assert.equal(await page.locator('#player-board [data-cell="30"]').innerText(), '');
+    assert.equal(await page.locator('#player-board [data-cell="30"]').textContent(), '');
     await page.locator('#helper-confirm').click();
     for (const cell of [10, 11, 19, 20])
-      assert.equal(await page.locator(`#player-board [data-cell="${cell}"]`).innerText(), '1');
-    assert.equal(await page.locator('#player-board [data-cell="0"]').innerText(), '2');
+      assert.equal(await page.locator(`#player-board [data-cell="${cell}"]`).textContent(), '1');
+    assert.equal(await page.locator('#player-board [data-cell="0"]').textContent(), '2');
     for (const cell of [30, 31])
-      assert.equal(await page.locator(`#player-board [data-cell="${cell}"]`).innerText(), '3');
+      assert.equal(await page.locator(`#player-board [data-cell="${cell}"]`).textContent(), '3');
     assert.match((await page.locator('#player-board [data-cell="31"]').getAttribute('aria-label')) ?? '', /3番目/);
     await page.screenshot({ path: resolve(screenshots, 'desktop-helper-numbered.png'), fullPage: true });
     await page.locator('#player-board [data-cell="0"]').click();
     await page.locator('#correct').click();
-    assert.equal(await page.locator('#player-board [data-cell="30"]').innerText(), '2');
+    assert.equal(await page.locator('#player-board [data-cell="30"]').textContent(), '2');
     await page.locator('#undo').click();
-    assert.equal(await page.locator('#player-board [data-cell="0"]').innerText(), '2');
-    assert.equal(await page.locator('#player-board [data-cell="30"]').innerText(), '3');
+    assert.equal(await page.locator('#player-board [data-cell="0"]').textContent(), '2');
+    assert.equal(await page.locator('#player-board [data-cell="30"]').textContent(), '3');
     await page.locator('#reset-helper').click();
     assert.equal(await openedCount(page), 0);
 
     await dragMouse(page, 27, 39);
-    assert.match(await page.locator('#draft-summary').innerText(), /2×4備品8マス/);
+    assert.match((await page.locator('#draft-summary').textContent()) ?? '', /2×4備品8マス/);
     assert.equal(await openedCount(page), 0);
     await page.locator('#helper-confirm').click();
     assert.equal(await page.locator('#player-board .item-open.kind-2').count(), 8);
@@ -567,15 +568,15 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     assert.equal(await openedCount(page), 0);
 
     await dragMouse(page, 4, 32);
-    assert.match(await page.locator('#draft-summary').innerText(), /2×4備品8マス/);
+    assert.match((await page.locator('#draft-summary').textContent()) ?? '', /2×4備品8マス/);
     await page.locator('#helper-confirm').click();
     assert.equal(await page.locator('#player-board .item-open.kind-2').count(), 8);
     await dragMouse(page, 27, 39);
-    assert.match(await page.locator('#draft-error').innerText(), /1 個まで/);
+    assert.match((await page.locator('#draft-error').textContent()) ?? '', /1 個まで/);
     assert.equal(await page.locator('#helper-confirm').isDisabled(), true);
     await page.locator('#cancel-draft').click();
     await page.locator('#player-board [data-cell="0"]').click();
-    assert.match(await page.locator('#draft-summary').innerText(), /空マス1マス/);
+    assert.match((await page.locator('#draft-summary').textContent()) ?? '', /空マス1マス/);
     await page.locator('#helper-confirm').click();
     assert.equal(await openedCount(page), 9);
     await page.locator('#reset-helper').click();
@@ -583,11 +584,16 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     await page.locator('#undo').click();
     assert.equal(await openedCount(page), 9);
     await page.locator('#player-board [data-cell="44"]').click();
-    assert.match(await page.locator('[aria-labelledby="input-title"]').innerText(), /選択中：i1/);
+    assert.ok(
+      await page
+        .locator('[aria-labelledby="input-title"]')
+        .getByText(/選択中：i1/)
+        .isVisible(),
+    );
     await page.locator('#manual-shape').click();
     await page.locator('[data-kind="0"]').click();
-    assert.equal(await page.locator('#anchor-row option:checked').innerText(), '1');
-    assert.equal(await page.locator('#anchor-col option:checked').innerText(), 'h');
+    assert.equal(await page.locator('#anchor-row option:checked').textContent(), '1');
+    assert.equal(await page.locator('#anchor-col option:checked').textContent(), 'h');
     await page.locator('#cancel-draft').click();
     await page.locator('#top-menu summary').click();
     await page.locator('#open-achievements').click();
@@ -617,11 +623,14 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
         }),
       );
       await statusPage.goto(base, { waitUntil: 'networkidle' });
-      assert.match(await statusPage.locator('[aria-labelledby="input-title"] .message').innerText(), /計算中/);
+      assert.match(
+        (await statusPage.locator('[aria-labelledby="input-title"] .message').textContent()) ?? '',
+        /計算中/,
+      );
       await statusPage.evaluate(() => window.dispatchEvent(new Event('finish-validation')));
       await statusPage.locator('.recommend-card[aria-busy="false"]').waitFor();
-      assert.match(await statusPage.locator('[aria-labelledby="input-title"] .message').innerText(), message);
-      assert.equal(await statusPage.locator('.recommend-text').innerText(), phrase);
+      assert.match((await statusPage.locator('[aria-labelledby="input-title"] .message').textContent()) ?? '', message);
+      assert.equal(await statusPage.locator('.recommend-text').textContent(), phrase);
       assert.equal(await statusPage.locator('#player-board .recommended').count(), 0);
       if (status === 'error') {
         await statusPage.locator('#duel-tab').click();
@@ -664,12 +673,12 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     );
     await pendingPage.evaluate(() => window.adviceRequests[2].resolve({ cell: 2, valid: true }));
     await pendingPage.locator('.recommend-card[aria-busy="false"]').waitFor();
-    assert.equal(await pendingPage.locator('.recommend-text').innerText(), 'c5');
+    assert.equal(await pendingPage.locator('.recommend-text').textContent(), 'c5');
     await pendingPage.evaluate(() => {
       window.adviceRequests[1].resolve({ cell: 3, valid: false });
       window.adviceRequests[0].resolve({ cell: 4, valid: true });
     });
-    assert.equal(await pendingPage.locator('.recommend-text').innerText(), 'c5');
+    assert.equal(await pendingPage.locator('.recommend-text').textContent(), 'c5');
     assert.equal(await pendingPage.locator('#player-board [data-cell="2"].recommended').count(), 1);
     await pendingPage.locator('#player-board [data-cell="3"]').click();
     await pendingPage.locator('#helper-confirm').click();
@@ -687,7 +696,7 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     assert.deepEqual(await pendingPage.evaluate(() => window.adviceRequests[4].state.opened), [0, 1, 3]);
     await pendingPage.evaluate(() => window.adviceRequests[4].resolve({ cell: 5, valid: true }));
     await pendingPage.locator('.recommend-card[aria-busy="false"]').waitFor();
-    assert.equal(await pendingPage.locator('.recommend-text').innerText(), 'f5');
+    assert.equal(await pendingPage.locator('.recommend-text').textContent(), 'f5');
     await pendingPage.locator('#duel-tab').click();
     await pendingPage.locator('#player-board [data-cell="0"]').click();
     await pendingPage.locator('#duel-open').click();
@@ -697,7 +706,7 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     await pendingPage.locator('#duel-tab').click();
     await pendingPage.locator('#duel-open').waitFor();
     assert.equal(await openedCount(pendingPage), 0, 'obsolete CPU result cannot commit a paused duel round');
-    assert.equal(await pendingPage.locator('.stat-line .stat strong').nth(2).innerText(), '0');
+    assert.equal(await pendingPage.locator('.stat-line .stat strong').nth(2).textContent(), '0');
     assert.equal(await pendingPage.locator('#duel-open').isEnabled(), false, 'paused move selection is cleared');
     await pendingPage.locator('#player-board [data-cell="0"]').click();
     assert.equal(await pendingPage.locator('#duel-open').isEnabled(), true, 'paused duel accepts another move');
@@ -719,14 +728,14 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     await mobile.page.touchscreen.tap(8, 8);
     assert.equal(await mobile.page.locator('#achievements-dialog').isVisible(), false);
     await mobile.page.locator('#player-board [data-cell="0"]').click();
-    assert.match(await mobile.page.locator('#draft-summary').innerText(), /空マス1マス/);
+    assert.match((await mobile.page.locator('#draft-summary').textContent()) ?? '', /空マス1マス/);
     assert.equal(await openedCount(mobile.page), 0);
     await assertMobileConfirmClear(mobile.page);
     await mobile.page.screenshot({ path: resolve(screenshots, 'mobile-helper-pending.png') });
     await mobile.page.locator('#helper-confirm').click();
     await mobile.page.locator('#player-board [data-cell="0"].empty').waitFor();
     await dragTouch(mobile.page, 10, 20);
-    assert.match(await mobile.page.locator('#draft-summary').innerText(), /2×2備品4マス/);
+    assert.match((await mobile.page.locator('#draft-summary').textContent()) ?? '', /2×2備品4マス/);
     assert.equal(await openedCount(mobile.page), 1);
     await assertMobileConfirmClear(mobile.page);
     await mobile.page.locator('#helper-confirm').click();
@@ -752,15 +761,15 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
       assert.equal(await openedCount(mobile.page), 0);
       assert.equal(await mobile.page.locator('#undo').isDisabled(), true);
       assert.equal(await mobile.page.locator('.helper-confirm-bar').count(), 0);
-      assert.match(await mobile.page.locator('.stat-line .stat').nth(1).innerText(), new RegExp(`/ ${total}`));
-      assert.equal(await mobile.page.locator('.preset-strategy').innerText(), `採用戦略\n${strategy}`);
-      assert.doesNotMatch(await mobile.page.locator('.side-stack').innerText(), /戦略/);
-      assert.doesNotMatch(await mobile.page.locator('body').innerText(), /PS\d{2}|\bL08\b|\bG10\b/);
+      assert.equal(await mobile.page.locator('.stat-line .stat em').nth(1).textContent(), `/ ${total}`);
+      assert.equal(await renderedText(mobile.page.locator('.preset-strategy')), `採用戦略\n${strategy}`);
+      assert.doesNotMatch(await renderedText(mobile.page.locator('.side-stack')), /戦略/);
+      assert.doesNotMatch(await renderedText(mobile.page.locator('body')), /PS\d{2}|\bL08\b|\bG10\b/);
       await mobile.page
         .locator('.recommend-text')
         .filter({ hasText: /^[a-i][1-5]$/ })
         .waitFor();
-      assert.equal(await mobile.page.locator('.recommend-text').innerText(), opening);
+      assert.equal(await mobile.page.locator('.recommend-text').textContent(), opening);
       const callsBeforeDuel = await mobile.page.evaluate(
         () => window.solverCalls.filter((call: { op: string }) => call.op === 'recommend').length,
       );

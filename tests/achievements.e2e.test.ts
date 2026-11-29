@@ -118,7 +118,7 @@ test('all six achievements unlock through play, notify once, and survive reload'
     const petDefinition = definitions.find(({ id }) => id === 2);
     assert.ok(petDefinition);
     assert.equal(
-      await page.locator('.achievement small').nth(definitions.indexOf(petDefinition)).innerText(),
+      await page.locator('.achievement small').nth(definitions.indexOf(petDefinition)).textContent(),
       petDefinition.description,
     );
     await page.keyboard.press('Escape');
@@ -135,7 +135,7 @@ test('all six achievements unlock through play, notify once, and survive reload'
 
     // Learn the CPU's completion count from a real losing duel and the result UI.
     await play(page, [...empty, ...occupied]);
-    assert.match(await page.locator('.result-title').innerText(), /ペロ帝の勝ち/);
+    assert.match((await page.locator('.result-title').textContent()) ?? '', /ペロ帝の勝ち/);
     assert.deepEqual(await earnedIds(page), [1, 2]);
     await page.locator('#toggle-cpu').click();
     const cpuTurns = await page.locator('.cpu-board [aria-label*="手目"]').count();
@@ -143,18 +143,18 @@ test('all six achievements unlock through play, notify once, and survive reload'
 
     await nextDuel(page);
     assert.equal(await play(page, occupied), 30);
-    assert.match(await page.locator('.result-title').innerText(), /あなたの勝ち/);
+    assert.match((await page.locator('.result-title').textContent()) ?? '', /あなたの勝ち/);
     assert.deepEqual(await earnedIds(page), [1, 2, 3], '30 openings and one win must not earn IDs 4 or 6');
 
     await nextDuel(page);
     assert.equal(await play(page, [empty[0], ...occupied]), 31);
-    assert.match(await page.locator('.result-title').innerText(), /あなたの勝ち/);
+    assert.match((await page.locator('.result-title').textContent()) ?? '', /あなたの勝ち/);
     assert.deepEqual(await earnedIds(page), cpuTurns === 32 ? ids : [1, 2, 3, 4, 6]);
     assert.equal((await readAchievements(page)).winStreak, 2);
 
     await nextDuel(page);
     assert.equal(await play(page, [...empty.slice(0, cpuTurns - occupied.length - 1), ...occupied]), cpuTurns - 1);
-    assert.match(await page.locator('.result-title').innerText(), /あなたの勝ち/);
+    assert.match((await page.locator('.result-title').textContent()) ?? '', /あなたの勝ち/);
     await page.locator('#toggle-cpu').click();
     assert.equal(await page.locator('.cpu-board .item-open').count(), occupied.length - 1);
     assert.deepEqual(await earnedIds(page), ids);
@@ -172,8 +172,13 @@ test('all six achievements unlock through play, notify once, and survive reload'
     for (const [index, entry] of definitions.entries()) {
       const card = page.locator('.achievement').nth(index);
       assert.equal(await card.locator(`.trophy-svg.${entry.medal}`).count(), 1);
-      assert.ok((await card.innerText()).includes(entry.name));
-      assert.ok((await card.locator('small').innerText()).includes(entry.unlockedDescription ?? entry.description));
+      assert.ok(await card.getByText(entry.name).isVisible());
+      assert.ok(
+        await card
+          .locator('small')
+          .filter({ hasText: entry.unlockedDescription ?? entry.description })
+          .isVisible(),
+      );
       assert.ok(((await card.getAttribute('aria-label')) ?? '').includes('獲得済み'));
     }
     await page.screenshot({ path: resolve(artifacts, 'all-earned.png') });
@@ -278,7 +283,7 @@ export const recommend = ({ opened }) => ({ valid: true, cell: ${JSON.stringify(
     await Promise.all(pages.map((page) => page.locator('#duel-recover').dispatchEvent('click')));
     await Promise.all(pages.map((page) => page.locator('.result-title').waitFor()));
     for (const page of pages) {
-      assert.match(await page.locator('.result-title').innerText(), /あなたの勝ち/);
+      assert.match((await page.locator('.result-title').textContent()) ?? '', /あなたの勝ち/);
       assert.deepEqual(await earnedIds(page), [1, 2, 3, 6]);
       assert.equal((await readAchievements(page)).winStreak, 2);
     }
