@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +11,7 @@ import { getPreset } from '../src/presets';
 import { loadAchievementDefinitions } from '../tools/achievements';
 import { readAchievements } from './achievement-storage';
 import { renderedText } from './rendered-text';
+import { startTestServer } from './test-server';
 
 declare global {
   interface Window {
@@ -26,8 +25,6 @@ declare global {
 }
 
 const project = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const vite = resolve(project, 'node_modules/vite/bin/vite.js');
-const base = 'http://127.0.0.1:5190';
 const screenshots = resolve(project, 'artifacts/browser-tool');
 const board: Board = [
   { kind: 0, cells: [0, 1] },
@@ -50,19 +47,6 @@ export { resetSolver };
 window.recommendCalls = 0;
 export async function recommend(state, presetId) { window.recommendCalls++; await new Promise(resolve => setTimeout(resolve, 80)); return compute(state, presetId); }
 export async function sample() { return ${JSON.stringify(board)}; }`;
-
-async function waitForServer(server: ChildProcess): Promise<void> {
-  for (let i = 0; i < 100; i++) {
-    if (server.exitCode !== null) throw new Error(`Vite exited with ${server.exitCode}`);
-    try {
-      if ((await fetch(base)).ok) return;
-    } catch {
-      /* server is starting */
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error('Vite did not become ready');
-}
 
 async function fixBoard(page: Page): Promise<void> {
   await page.route('**/src/solver-client.ts*', (route) => {
@@ -320,14 +304,10 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
   const unlockedPetDescription = petEntry.unlockedDescription ?? petEntry.description;
   const medalNames = { bronze: '銅', silver: '銀', gold: '金' };
   await mkdir(screenshots, { recursive: true });
-  const server = spawn(process.execPath, [vite, '--host', '127.0.0.1', '--port', '5190', '--strictPort'], {
-    cwd: project,
-    stdio: 'ignore',
-    windowsHide: true,
-  });
+  await using server = await startTestServer(project);
+  const base = server.url;
   let browser: Browser | undefined;
   try {
-    await waitForServer(server);
     browser = await chromium.launch({ channel: 'msedge', headless: true });
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
     const page = await context.newPage();
@@ -807,8 +787,5 @@ test('fixed-board duel UI settles win, draw and loss, reveals only after result,
     await mobileContext.close();
   } finally {
     await browser?.close();
-    server.kill();
-    if (server.exitCode === null)
-      await Promise.race([once(server, 'exit'), new Promise((resolve) => setTimeout(resolve, 3000))]);
   }
 });

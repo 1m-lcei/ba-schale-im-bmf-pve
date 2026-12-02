@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdir, readFile, readdir } from 'node:fs/promises';
-import { once } from 'node:events';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -13,6 +11,7 @@ import { storedAchievementRecord } from './achievement-storage';
 import { encodeAchievements } from '../src/achievement-storage';
 import type { Board } from '../src/model';
 import { renderedText } from './rendered-text';
+import { startPreviewServer, startTestServer } from './test-server';
 
 declare global {
   interface Window {
@@ -28,9 +27,7 @@ declare global {
 }
 
 const project = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const vite = resolve(project, 'node_modules/vite/bin/vite.js');
 const screenshots = resolve(project, 'artifacts/browser-tool');
-const base = 'http://127.0.0.1:5187';
 const ACHIEVEMENTS = loadAchievementDefinitions('build');
 
 test('achievement labels preserve HTML characters before and after unlocking', { timeout: 30_000 }, async () => {
@@ -103,20 +100,11 @@ test('achievement labels preserve HTML characters before and after unlocking', {
   }
 });
 
-async function waitForServer(server: ChildProcess, url = base): Promise<void> {
-  for (let i = 0; i < 100; i++) {
-    if (server.exitCode !== null) throw new Error(`Vite exited with ${server.exitCode}`);
-    try {
-      if ((await fetch(url)).ok) return;
-    } catch {
-      /* server is starting */
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error('Vite did not become ready');
-}
-
-async function openApp(browser: Browser, mobile = false): Promise<{ page: Page; close: () => Promise<void> }> {
+async function openApp(
+  browser: Browser,
+  base: string,
+  mobile = false,
+): Promise<{ page: Page; close: () => Promise<void> }> {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
     deviceScaleFactor: mobile ? 2 : 1,
@@ -340,17 +328,13 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     !distFiles.some((file) => /(?:^|[/\\])achievements\.json$/i.test(file)),
     'private definitions stay out of dist',
   );
-  const server = spawn(process.execPath, [vite, '--host', '127.0.0.1', '--port', '5187', '--strictPort'], {
-    cwd: project,
-    stdio: 'ignore',
-    windowsHide: true,
-  });
+  await using server = await startTestServer(project);
+  const base = server.url;
   let browser: Browser | undefined;
   try {
-    await waitForServer(server);
     const absolutePrivate = resolve(project, 'private/achievements.json').replaceAll('\\', '/');
-    for (const url of [`${base}/private/achievements.json`, `${base}/@fs/${absolutePrivate}`]) {
-      const response = await fetch(url);
+    for (const path of ['private/achievements.json', `@fs/${absolutePrivate}`]) {
+      const response = await fetch(new URL(path, base));
       assert.ok([403, 404].includes(response.status), 'development server must deny private file routes');
     }
     browser = await chromium.launch({ channel: 'msedge', headless: true });
@@ -362,7 +346,7 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     assert.equal(await staticPage.locator('#trophy-symbol').count(), 0, 'sprite is no longer inline');
     assert.equal(await staticPage.locator('#app').evaluate((app) => app.childElementCount), 0);
     await staticContext.close();
-    const desktop = await openApp(browser);
+    const desktop = await openApp(browser, base);
     const errors: string[] = [];
     desktop.page.on('pageerror', (error) => errors.push(error.message));
     const page = desktop.page;
@@ -712,7 +696,7 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     assert.equal(await pendingPage.locator('#duel-open').isEnabled(), true, 'paused duel accepts another move');
     await pendingPage.close();
 
-    const mobile = await openApp(browser, true);
+    const mobile = await openApp(browser, base, true);
     mobile.page.on('pageerror', (error) => errors.push(error.message));
     await assertCompactHeader(mobile.page);
     await assertBoardCoordinates(mobile.page);
@@ -798,20 +782,10 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
     await mobile.page.screenshot({ path: resolve(screenshots, 'mobile-presets.png'), fullPage: true });
     await mobile.close();
 
-    const previewBase = 'http://127.0.0.1:5194/tool/';
-    const preview = spawn(
-      process.execPath,
-      [vite, 'preview', '--host', '127.0.0.1', '--port', '5194', '--strictPort', '--base', '/tool/'],
-      {
-        cwd: project,
-        stdio: 'ignore',
-        windowsHide: true,
-      },
-    );
-    try {
-      await waitForServer(preview, previewBase);
-      const production = await browser.newPage({ viewport: { width: 390, height: 844 } });
-      await production.goto(previewBase, { waitUntil: 'networkidle' });
+    {
+      await using preview = await startPreviewServer(project);
+      await using production = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await production.goto(preview.url, { waitUntil: 'networkidle' });
       await storedAchievementRecord(
         production,
         encodeAchievements({ 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, winStreak: 3 }),
@@ -849,17 +823,9 @@ test('helper drafts require confirmation and fully open inferred rectangles on d
         return trophy !== null && trophy.getBBox().width > 0 && trophy.getBBox().height > 0;
       });
       await production.screenshot({ path: resolve(screenshots, 'mobile-subpath-trophies.png') });
-      await production.close();
-    } finally {
-      preview.kill();
-      if (preview.exitCode === null)
-        await Promise.race([once(preview, 'exit'), new Promise((resolve) => setTimeout(resolve, 3000))]);
     }
   } finally {
     await browser?.close();
-    server.kill();
-    if (server.exitCode === null)
-      await Promise.race([once(server, 'exit'), new Promise((resolve) => setTimeout(resolve, 3000))]);
   }
 });
 

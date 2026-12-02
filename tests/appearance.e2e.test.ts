@@ -1,33 +1,18 @@
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
 import { renderedText } from './rendered-text';
+import { startPreviewServer, startTestServer } from './test-server';
 
 const project = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const base = 'http://127.0.0.1:5196';
 const screenshots = resolve(project, 'artifacts/browser-tool');
 const storageKey = 'ba-schale-im-bmf-pve-settings';
 type Theme = 'system' | 'light' | 'dark';
 
-async function waitForServer(server: ChildProcess, url = base): Promise<void> {
-  for (let i = 0; i < 100; i++) {
-    if (server.exitCode !== null) throw Error(`Vite exited with ${server.exitCode}`);
-    try {
-      if ((await fetch(url)).ok) return;
-    } catch {
-      // Vite is starting.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw Error('Vite did not become ready');
-}
-
-async function openApp(browser: Browser, width = 1440, blocked?: 'read' | 'write', legacyDialog = false) {
+async function openApp(browser: Browser, base: string, width = 1440, blocked?: 'read' | 'write', legacyDialog = false) {
   const context = await browser.newContext({
     viewport: { width, height: width < 600 ? 844 : 1000 },
     isMobile: width < 600,
@@ -142,7 +127,7 @@ async function assertSettingsPersistence(page: Page): Promise<void> {
   await page.locator('#player-board [data-cell="0"].empty').waitFor();
   const otherTab = await page.context().newPage();
   try {
-    await otherTab.goto(`${base}/perotei.svg`);
+    await otherTab.goto(new URL('perotei.svg', page.url()).href);
     await otherTab.evaluate((key) => {
       localStorage.setItem(key, JSON.stringify({ version: 1, theme: 'light', presetId: 'PS09' }));
     }, storageKey);
@@ -361,17 +346,13 @@ async function assertAbout(page: Page, width: number): Promise<void> {
 
 test('About and appearance remain accessible on desktop and narrow touch screens', { timeout: 180_000 }, async () => {
   await mkdir(screenshots, { recursive: true });
-  const server = spawn(
-    process.execPath,
-    [resolve(project, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', '5196', '--strictPort'],
-    { cwd: project, stdio: 'ignore', windowsHide: true },
-  );
+  await using server = await startTestServer(project);
+  const base = server.url;
   let browser: Browser | undefined;
   try {
-    await waitForServer(server);
     browser = await chromium.launch({ channel: 'msedge', headless: true });
     for (const width of [1440, 768, 390, 320]) {
-      const app = await openApp(browser, width);
+      const app = await openApp(browser, base, width);
       const { page } = app;
       try {
         await assertTheme(page, 'light');
@@ -458,7 +439,7 @@ test('About and appearance remain accessible on desktop and narrow touch screens
     }
 
     for (const motion of ['normal', 'reduced', 'no-starting-style'] as const) {
-      const app = await openApp(browser);
+      const app = await openApp(browser, base);
       const { page } = app;
       try {
         await page.emulateMedia({ reducedMotion: motion === 'reduced' ? 'reduce' : 'no-preference' });
@@ -509,24 +490,9 @@ test('About and appearance remain accessible on desktop and narrow touch screens
       }
     }
 
-    const previewBase = 'http://127.0.0.1:5197/tool/';
-    const preview = spawn(
-      process.execPath,
-      [
-        resolve(project, 'node_modules/vite/bin/vite.js'),
-        'preview',
-        '--host',
-        '127.0.0.1',
-        '--port',
-        '5197',
-        '--strictPort',
-        '--base',
-        '/tool/',
-      ],
-      { cwd: project, stdio: 'ignore', windowsHide: true },
-    );
-    try {
-      await waitForServer(preview, previewBase);
+    {
+      await using preview = await startPreviewServer(project);
+      const previewBase = preview.url;
       // Isolate static production markup and icons from unrelated solver startup.
       const page = await browser.newPage({
         javaScriptEnabled: false,
@@ -571,13 +537,9 @@ test('About and appearance remain accessible on desktop and narrow touch screens
       } finally {
         await page.close();
       }
-    } finally {
-      preview.kill();
-      if (preview.exitCode === null)
-        await Promise.race([once(preview, 'exit'), new Promise((resolve) => setTimeout(resolve, 3000))]);
     }
 
-    const fallback = await openApp(browser, 390, undefined, true);
+    const fallback = await openApp(browser, base, 390, undefined, true);
     try {
       assert.equal(await fallback.page.evaluate(() => 'closedBy' in HTMLDialogElement.prototype), false);
       assert.equal(await fallback.page.evaluate(() => 'commandForElement' in HTMLButtonElement.prototype), false);
@@ -614,7 +576,7 @@ test('About and appearance remain accessible on desktop and narrow touch screens
     }
 
     for (const operation of ['read', 'write'] as const) {
-      const app = await openApp(browser, 390, operation);
+      const app = await openApp(browser, base, 390, operation);
       try {
         await assertTheme(app.page, 'light');
         await app.page.locator('#theme-toggle').click();
@@ -637,9 +599,6 @@ test('About and appearance remain accessible on desktop and narrow touch screens
     }
   } finally {
     await browser?.close();
-    server.kill();
-    if (server.exitCode === null)
-      await Promise.race([once(server, 'exit'), new Promise((resolve) => setTimeout(resolve, 3000))]);
   }
 });
 
@@ -647,16 +606,11 @@ test('keyboard input, persistent announcements and forced colors preserve usable
   timeout: 90_000,
 }, async () => {
   await mkdir(screenshots, { recursive: true });
-  const server = spawn(
-    process.execPath,
-    [resolve(project, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', '5196', '--strictPort'],
-    { cwd: project, stdio: 'ignore', windowsHide: true },
-  );
+  await using server = await startTestServer(project);
   let browser: Browser | undefined;
   try {
-    await waitForServer(server);
     browser = await chromium.launch({ channel: 'msedge', headless: true });
-    const { page } = await openApp(browser);
+    const { page } = await openApp(browser, server.url);
     await page.setViewportSize({ width: 320, height: 844 });
     const status = await page.locator('#app-status').elementHandle();
     assert.ok(status);
@@ -827,8 +781,5 @@ test('keyboard input, persistent announcements and forced colors preserve usable
     }
   } finally {
     await browser?.close();
-    server.kill();
-    if (server.exitCode === null)
-      await Promise.race([once(server, 'exit'), new Promise((resolve) => setTimeout(resolve, 3000))]);
   }
 });
