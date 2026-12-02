@@ -11,14 +11,14 @@ let worker: Worker | undefined;
 let nextId = 0;
 const pending = new Map<number, { resolve: (value: unknown) => void; reject: (reason: Error) => void }>();
 
-export function resetSolver(): void {
+export function resetSolver(reason: Error = Error('計算を取り消しました。')): void {
   if (worker) {
     worker.onmessage = null;
     worker.onerror = null;
     worker.terminate();
   }
   worker = undefined;
-  for (const entry of pending.values()) entry.reject(Error('計算を取り消しました。'));
+  for (const entry of pending.values()) entry.reject(reason);
   pending.clear();
 }
 
@@ -26,21 +26,22 @@ function request<T>(op: Operation, presetId: string, state?: PublicState): Promi
   if (!worker) {
     worker = new Worker(new URL('./solver.worker.ts', import.meta.url), { type: 'module' });
     const createdWorker = worker;
-    worker.onmessage = ({ data }: MessageEvent<{ id: number; result?: T; error?: string; userDetail?: string }>) => {
+    worker.onmessage = ({
+      data,
+    }: MessageEvent<{ id: number; result?: T; error?: string; userDetail?: string; startupFailed?: boolean }>) => {
       if (worker !== createdWorker) return;
       const entry = pending.get(data.id);
       if (!entry) return;
+      if (data.error !== undefined) {
+        const error = new SolverError(data.error, data.userDetail ?? '');
+        if (data.startupFailed) return resetSolver(error);
+        entry.reject(error);
+      } else entry.resolve(data.result);
       pending.delete(data.id);
-      if (data.error !== undefined) entry.reject(new SolverError(data.error, data.userDetail ?? ''));
-      else entry.resolve(data.result);
     };
     worker.onerror = (event) => {
       if (worker !== createdWorker) return;
-      const error = Error(event.message || 'Solver worker failed');
-      for (const entry of pending.values()) entry.reject(error);
-      pending.clear();
-      worker?.terminate();
-      worker = undefined;
+      resetSolver(Error(event.message || 'Solver worker failed'));
     };
   }
   const activeWorker = worker;

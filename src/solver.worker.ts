@@ -64,7 +64,12 @@ async function handle({ id, op, presetId, state, backend, runtimeUrl }: Request)
     self.postMessage({ id, result });
   } catch (error) {
     if (bookPath && books.get(bookPath) === 'mounted') books.set(bookPath, 'retry');
-    self.postMessage({ id, error: error instanceof Error ? error.message : String(error), userDetail });
+    self.postMessage({
+      id,
+      error: error instanceof Error ? error.message : String(error),
+      userDetail,
+      startupFailed: !runtime,
+    });
   }
 }
 

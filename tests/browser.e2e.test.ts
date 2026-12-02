@@ -1088,3 +1088,34 @@ test('reset during real runner initialization rejects old work and starts fresh'
     await server.close();
   }
 });
+
+test('duel retry starts a fresh worker after a transient runtime load failure', { timeout: 120_000 }, async () => {
+  const server = await createRunnerServer();
+  let browser: Browser | undefined;
+  try {
+    await server.listen();
+    browser = await chromium.launch({ channel: 'msedge', headless: true });
+    const page = await browser.newPage();
+    const url = server.resolvedUrls?.local[0];
+    assert.ok(url);
+    await page.goto(url);
+    await page.locator('.recommend-card[aria-busy="false"]').waitFor();
+    await page.locator('#duel-tab').click();
+    await page.locator('#duel-open').waitFor();
+
+    let attempts = 0;
+    await page.route(/\/runner\/(?:browser\/netwasm\.page\.mjs|_framework\/dotnet\.js)$/, (route) =>
+      ++attempts === 1 ? route.fulfill({ status: 503, body: '' }) : route.continue(),
+    );
+    await selectPreset(page, 'PS11');
+    await page.locator('#retry-game:enabled').waitFor();
+    assert.match((await page.locator('#app-status').textContent()) ?? '', /計算に必要なデータを読み込めませんでした/);
+    await page.locator('#retry-game').click();
+    await page.locator('#duel-open').waitFor();
+    assert.equal(attempts, 2);
+    assert.equal(await page.locator('#preset-select').getAttribute('data-current-preset'), 'PS11');
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+});
