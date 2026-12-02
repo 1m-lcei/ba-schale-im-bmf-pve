@@ -116,6 +116,8 @@ GitHub Pages への公開には、既定ブランチ上の[公開ワークフロ
    [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path 'private/achievements.json'))) | gh secret set BROWSERTOOL_ACHIEVEMENTS_BASE64
    ```
 
+プルリクエストでは[マージ前の検証](../.github/workflows/checks.yml)で lint、型検査、単体テストを実行する。この検証は公開用の Secret がないフォークからも実行できる。
+
 `main` への push（プルリクエストのマージを含む）で公開ワークフローが自動実行される。手動で公開する場合は **Actions → Deploy to GitHub Pages → Run workflow** でブランチを選ぶ。
 
 Windows 上で固定版の Bun と .NET SDK を使い、lint、単体テスト、NetWasm の本番ビルド、Edge でのランナー照合・画面操作・全実績の検証を行う。すべて成功すると、検証済みの `dist/` を Pages に配布する。公開 URL は実行結果の `github-pages` 環境に表示される。
