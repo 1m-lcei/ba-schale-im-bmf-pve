@@ -69,11 +69,11 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 type Settlement = 'win' | 'loss' | 'draw';
-function applyAwards(current: Achievements, ids: AchievementId[], result?: Settlement) {
+function applyAwards(current: Achievements, ids: AchievementId[], result?: Settlement, confirmStreak = true) {
   const previousStreak = current.winStreak;
   if (result) current.winStreak = result === 'win' ? Math.min(previousStreak + 1, Number.MAX_SAFE_INTEGER) : 0;
   const earned = ids.filter((id) => !current[id]);
-  if (result === 'win' && current.winStreak >= 2 && !current[6]) earned.push(6);
+  if (confirmStreak && result === 'win' && current.winStreak >= 2 && !current[6]) earned.push(6);
   for (const id of earned) current[id] = true;
   return { current, earned, changed: earned.length > 0 || previousStreak !== current.winStreak };
 }
@@ -82,6 +82,8 @@ export class AchievementStore {
   #current?: Achievements;
   #sessionOnly: boolean;
   #pending: Promise<unknown> = Promise.resolve();
+  #unsaved: { ids: AchievementId[]; result?: Settlement }[] = [];
+  onUpdate?: (earned: AchievementId[], committed: boolean) => void;
 
   constructor(initial?: Achievements) {
     this.#current = initial && { ...initial };
@@ -92,48 +94,71 @@ export class AchievementStore {
     return { ...(this.#current ?? emptyAchievements()) };
   }
 
+  get hasUnsavedChanges(): boolean {
+    return this.#unsaved.length > 0;
+  }
+
   async read(): Promise<Achievements> {
     await this.record([]);
     return this.snapshot;
   }
 
   record(ids: AchievementId[], result?: Settlement): Promise<AchievementId[]> {
-    // Keep in-flight operations ordered if a failed transaction moves this tab into memory.
+    // Replay operations from this tab in the order they were recorded.
     const pending = this.#pending.then(() => this.#update(ids, result));
     this.#pending = pending;
-    return pending;
+    return pending.then(({ earned, recovered, committed }) => {
+      this.onUpdate?.([...recovered, ...earned], committed);
+      return earned;
+    });
   }
 
-  async #update(ids: AchievementId[], result?: Settlement): Promise<AchievementId[]> {
+  async #update(ids: AchievementId[], result?: Settlement) {
+    let update: ReturnType<typeof applyAwards> | undefined;
+    const recovered: AchievementId[] = [];
     if (!this.#sessionOnly) {
       let previous: Achievements | undefined;
       let db: IDBDatabase | undefined;
       try {
         db = await openDatabase();
-        const transaction = db.transaction('achievements', ids.length || result ? 'readwrite' : 'readonly');
-        const update = await new Promise<ReturnType<typeof applyAwards>>((resolve, reject) => {
+        const writing = this.hasUnsavedChanges || ids.length || result;
+        const transaction = db.transaction('achievements', writing ? 'readwrite' : 'readonly');
+        update = await new Promise<ReturnType<typeof applyAwards>>((resolve, reject) => {
           const records = transaction.objectStore('achievements');
           const read = records.get(0);
           transaction.onabort = () => reject(transaction.error);
           read.onsuccess = () => {
             previous = decodeAchievements(read.result);
-            const update = applyAwards({ ...previous }, ids, result);
+            const current = { ...previous };
+            let changed = false;
+            for (const pending of this.#unsaved) {
+              const replay = applyAwards(current, pending.ids, pending.result);
+              changed ||= replay.changed;
+              recovered.push(...replay.earned.filter((id) => !this.#current?.[id]));
+            }
+            const update = applyAwards(current, ids, result);
+            update.changed ||= changed;
             if (update.changed) records.put(encodeAchievements(update.current), 0);
             transaction.oncomplete = () => resolve(update);
           };
         });
-        this.#current = update.current;
-        return update.earned;
+        this.#unsaved.length = 0;
       } catch {
-        this.#current = previous ?? this.#current;
-        this.#sessionOnly = true;
+        recovered.length = 0;
+        if (previous && !this.hasUnsavedChanges) this.#current = previous;
       } finally {
         db?.close();
       }
     }
-    const update = applyAwards(this.snapshot, ids, result);
+    const committed = update?.changed ?? false;
+    if (!update) {
+      // The saved streak can change in another tab before the first pending win is committed.
+      const confirmStreak = this.#sessionOnly || this.#unsaved.some((operation) => operation.result);
+      update = applyAwards(this.snapshot, ids, result, confirmStreak);
+      if (!this.#sessionOnly && (update.earned.length || result)) this.#unsaved.push({ ids: [...ids], result });
+    }
     this.#current = update.current;
-    return update.earned;
+    return { earned: update.earned, recovered, committed };
   }
 }
 

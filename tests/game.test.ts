@@ -309,6 +309,17 @@ test('ordinary moves skip achievement updates, and petting only unlocks once', a
   assert.equal(await new Game(board, presetB, store).petPerotei(), false);
 });
 
+test('a failing achievement notification leaves later records usable', async () => {
+  const store = new AchievementStore(awards);
+  store.onUpdate = () => {
+    throw new Error('Notification failed');
+  };
+  await assert.rejects(store.record([2]), /Notification failed/);
+  store.onUpdate = undefined;
+  assert.deepEqual(await store.record([3]), [3]);
+  assert.deepEqual(await store.read(), { ...awards, 2: true, 3: true });
+});
+
 test('unavailable IndexedDB retains newly earned achievements in this tab', async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
   Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: undefined });
@@ -320,6 +331,10 @@ test('unavailable IndexedDB retains newly earned achievements in this tab', asyn
     const second = new Game(board, presetB, store);
     assert.deepEqual(second.achievements, { ...awards, 2: true });
     assert.equal(await second.petPerotei(), false);
+    assert.deepEqual(await store.record([], 'win'), []);
+    assert.deepEqual(await store.record([], 'win'), [6]);
+    assert.deepEqual(await store.record([], 'win'), []);
+    assert.ok(store.hasUnsavedChanges);
   } finally {
     if (previous) Object.defineProperty(globalThis, 'indexedDB', previous);
     else Reflect.deleteProperty(globalThis, 'indexedDB');

@@ -401,7 +401,6 @@ function showNextAchievement(): void {
 function notifyAchievements(earned: AchievementId[]): void {
   if (!earned.length) return;
   for (const entry of ACHIEVEMENTS) if (earned.includes(entry.id)) achievementQueue.push(entry);
-  achievementChanges?.postMessage('earned');
   refreshVisibleAchievements();
   if (!tickerBusy) showNextAchievement();
 }
@@ -443,6 +442,13 @@ try {
   // Refresh on focus when cross-tab notifications are unavailable.
 }
 window.addEventListener('focus', refreshVisibleAchievements);
+const saveNotice = document.querySelector<HTMLElement>('#achievement-save-notice');
+if (!saveNotice) throw Error('Achievement save notice missing');
+achievementStore.onUpdate = (earned, committed) => {
+  saveNotice.hidden = !achievementStore.hasUnsavedChanges;
+  if (committed) achievementChanges?.postMessage('saved');
+  notifyAchievements(earned);
+};
 topMenu.querySelector('#open-achievements')?.addEventListener('click', prepareAchievements);
 const aboutDialog = document.querySelector<HTMLDialogElement>('#about-dialog');
 if (!aboutDialog) throw Error('About dialog missing');
@@ -641,10 +647,7 @@ function wirePetting(): void {
       reset();
       return;
     }
-    if (strokes?.move(x))
-      void game.petPerotei().then((earned) => {
-        if (earned) notifyAchievements([2]);
-      });
+    if (strokes?.move(x)) void game.petPerotei();
   };
   // Capture on the stable app so CPU renders cannot interrupt a stroke.
   app.addEventListener('pointerdown', (event) => {
@@ -824,17 +827,15 @@ async function openDuelCell(recovery = false) {
   const oldCpu = currentGame.cpu;
   render(['#duel-progress']);
   try {
-    const earned =
-      currentGame.result === 'loss'
-        ? await currentGame.continueAfterLoss(cell)
-        : await currentGame.open(cell, async (state) => {
-            const move = await recommend(state, presetId);
-            if (request !== duelRequest) throw new Error('対戦の計算を取り消しました。');
-            if (!move.valid || move.cell === null)
-              throw new SolverError('No valid move', 'ペロ帝の次の一手を選べませんでした。');
-            return move.cell;
-          });
-    notifyAchievements(earned);
+    if (currentGame.result === 'loss') await currentGame.continueAfterLoss(cell);
+    else
+      await currentGame.open(cell, async (state) => {
+        const move = await recommend(state, presetId);
+        if (request !== duelRequest) throw new Error('対戦の計算を取り消しました。');
+        if (!move.valid || move.cell === null)
+          throw new SolverError('No valid move', 'ペロ帝の次の一手を選べませんでした。');
+        return move.cell;
+      });
     if (request !== duelRequest) return;
     const reaction = peroteiReaction({ player, cpu: oldCpu }, currentGame, preset);
     cpuPhrase = reaction?.phrase ?? '';

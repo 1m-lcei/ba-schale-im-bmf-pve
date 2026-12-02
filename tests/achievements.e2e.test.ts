@@ -12,6 +12,7 @@ import { readAchievements, storedAchievementRecord } from './achievement-storage
 declare global {
   interface Window {
     achievementNotifications: number[];
+    restoreAchievementWrites: () => void;
   }
 }
 
@@ -306,26 +307,85 @@ export const recommend = ({ opened }) => ({ valid: true, cell: ${JSON.stringify(
       await page.reload();
       assert.equal((await readAchievements(page)).winStreak, 2 + pages.length * simultaneousWins);
     }
-    // A rejected write keeps both queued awards in this tab and leaves the durable record intact.
+    // Hold two writes offline while the other tab records another win.
     const fallback = await first.evaluate(async () => {
       const moduleUrl = '/src/achievement-storage.ts';
       const { achievementStore } = await import(/* @vite-ignore */ moduleUrl);
+      const onUpdate = achievementStore.onUpdate;
+      window.achievementNotifications = [];
+      achievementStore.onUpdate = (earned: number[], committed: boolean) => {
+        window.achievementNotifications.push(...earned);
+        onUpdate(earned, committed);
+      };
       const put = IDBObjectStore.prototype.put;
       IDBObjectStore.prototype.put = function (value, key) {
         const write = put.call(this, value, key);
         write.onsuccess = () => this.transaction.abort();
         return write;
       };
-      try {
-        await Promise.all([achievementStore.record([4]), achievementStore.record([5])]);
-        return achievementStore.read();
-      } finally {
+      window.restoreAchievementWrites = () => {
         IDBObjectStore.prototype.put = put;
-      }
+      };
+      const earned = await Promise.all([achievementStore.record([4], 'win'), achievementStore.record([5], 'win')]);
+      return { earned, snapshot: await achievementStore.read() };
     });
-    assert.equal(fallback[4], true);
-    assert.equal(fallback[5], true);
+    assert.deepEqual(fallback.earned, [[4], [5]]);
+    assert.equal(fallback.snapshot.winStreak, 4 + pages.length * simultaneousWins);
+    assert.ok(await first.locator('#achievement-save-notice').isVisible());
     assert.deepEqual(await earnedIds(second), [1, 2, 3, 6]);
+    await second.evaluate(async () => {
+      const moduleUrl = '/src/achievement-storage.ts';
+      const { achievementStore } = await import(/* @vite-ignore */ moduleUrl);
+      await achievementStore.record([], 'win');
+    });
+    await first.evaluate(() => window.restoreAchievementWrites());
+    await openAchievements(first);
+    await first.locator('#achievement-save-notice').waitFor({ state: 'hidden' });
+    assert.equal(await first.locator('.achievement.earned').count(), 6);
+    assert.deepEqual(await first.evaluate(() => window.achievementNotifications), [4, 5]);
+    for (const page of pages) {
+      await page.reload();
+      assert.deepEqual(await earnedIds(page), ids);
+      assert.equal((await readAchievements(page)).winStreak, 5 + pages.length * simultaneousWins);
+      assert.equal(await page.locator('#achievement-ticker').getAttribute('data-achievement-id'), null);
+    }
+    await storedAchievementRecord(first, null);
+    const streaks = await first.evaluate(async () => {
+      const moduleUrl = '/src/achievement-storage.ts';
+      const { AchievementStore } = await import(/* @vite-ignore */ moduleUrl);
+      const local = new AchievementStore();
+      const other = new AchievementStore();
+      const notifications: number[] = [];
+      local.onUpdate = (earned: number[]) => notifications.push(...earned);
+      const offlineWin = async () => {
+        const open = indexedDB.open;
+        indexedDB.open = () => {
+          throw new Error('Storage unavailable for one operation');
+        };
+        try {
+          await local.record([], 'win');
+          return local.snapshot[6];
+        } finally {
+          indexedDB.open = open;
+        }
+      };
+      await local.record([], 'win');
+      await other.record([], 'loss');
+      const provisional = await offlineWin();
+      const afterLoss = await local.read();
+      await local.record([], 'draw');
+      await other.record([], 'win');
+      await offlineWin();
+      const afterWin = await local.read();
+      await local.read();
+      return { provisional, afterLoss, afterWin, notifications };
+    });
+    assert.equal(streaks.provisional, false);
+    assert.equal(streaks.afterLoss[6], false);
+    assert.equal(streaks.afterLoss.winStreak, 1);
+    assert.equal(streaks.afterWin[6], true);
+    assert.equal(streaks.afterWin.winStreak, 2);
+    assert.deepEqual(streaks.notifications, [6]);
     await context.close();
   } finally {
     await browser?.close();
