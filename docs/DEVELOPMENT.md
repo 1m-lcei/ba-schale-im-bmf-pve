@@ -103,6 +103,8 @@ bun run benchmark:netwasm
 dotnet run --project tools/RunnerOracle -c Release -p:RuntimeIdentifier= -- tests/fixtures/runner-oracle.jsonl
 ```
 
+再生成が完了すると既存のフィクスチャを置き換える。生成途中の失敗で既存の内容が保持されることは `bun test tests/runner-oracle.test.mjs` で確認できる。
+
 公開するのは `dist/` 全体。サブパス配信に対応し、`.wasm` は `application/wasm` で配信する。サーバー側の.NETやCUDAは不要。上記のコマンドだけでは公開しない。
 
 ## GitHub Pages への公開

@@ -10,7 +10,24 @@ internal static class Oracle
 
     private static async Task Main(string[] args)
     {
-        await using var output = new StreamWriter(args[0], false, new UTF8Encoding(false)) { NewLine = "\n" };
+        string destination = Path.GetFullPath(args[0]);
+        string temporary = Path.Join(Path.GetDirectoryName(destination), $".runner-oracle-{Guid.NewGuid():N}.tmp");
+        var stream = File.Open(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            await using (stream)
+            await using (var output = new StreamWriter(stream, new UTF8Encoding(false)) { NewLine = "\n" })
+                await Generate(output);
+            File.Move(temporary, destination, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    private static async Task Generate(StreamWriter output)
+    {
         foreach (var id in new[] { "PS09", "PS11", "PS17", "PS20", "PS18" })
         {
             var preset = Presets.Get(Encoding.UTF8.GetBytes(id));
