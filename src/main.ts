@@ -81,6 +81,7 @@ let mode: Mode = 'helper';
 let helper = emptyState();
 const helperHistory: PublicState[] = [];
 let selected: number | null = null;
+const boardCursor = { helper: 0, duel: 0 };
 let draft: Draft | null = null;
 let manualShape = false;
 let kind: Kind | 'empty' = 'empty';
@@ -246,6 +247,7 @@ function duelBoardLocked(): boolean {
 }
 function selectedAnchor(cell: number) {
   if (duelBoardLocked()) return;
+  boardCursor[mode] = cell;
   selected = cell;
   if (mode === 'helper') {
     kind = 'empty';
@@ -296,7 +298,7 @@ function boardCell(
           ? '·'
           : '';
   const tag = readOnly ? 'div' : 'button';
-  return `<${tag} ${readOnly ? '' : `type="button" ${disabled ? 'disabled' : ''}`} class="${classes}" data-cell="${cell}" style="grid-row:${Math.floor(cell / 9) + 1};grid-column:${(cell % 9) + 1}" aria-label="${label(cell)}、${status}${preview ? '、確定前の選択' : ''}${recommendation === cell ? '、おすすめ' : ''}${index === undefined ? '' : `、${index}${readOnly ? '手目' : '番目'}`}" ${readOnly ? '' : `aria-pressed="${selected === cell}"`}>${content}</${tag}>`;
+  return `<${tag} ${readOnly ? '' : `type="button" tabindex="${!disabled && boardCursor[mode] === cell ? 0 : -1}" ${disabled ? 'disabled' : ''}`} class="${classes}" data-cell="${cell}" style="grid-row:${Math.floor(cell / 9) + 1};grid-column:${(cell % 9) + 1}" aria-label="${label(cell)}、${status}${preview ? '、確定前の選択' : ''}${recommendation === cell ? '、おすすめ' : ''}${index === undefined ? '' : `、${index}${readOnly ? '手目' : '番目'}`}" ${readOnly ? '' : `aria-pressed="${selected === cell}"`}>${content}</${tag}>`;
 }
 function itemBoundaries(state: PublicState): string {
   return state.items
@@ -340,7 +342,7 @@ function renderBoard(state: PublicState, target: string, recommendation: number 
           : game?.result !== 'playing'
             ? '対戦結果を確認してください'
             : 'タップしてマスを選択';
-  return `<div class="board-frame"><div class="board-coordinates">${boardCoordinates()}<div class="board" id="${target}" role="group" aria-label="a〜i列・1〜5段の盤面">${Array.from({ length: 45 }, (_, i) => boardCell(state, i, recommendation, numbers.get(i), false, locked)).join('')}${itemBoundaries(state)}</div></div><div class="board-foot" ${mode === 'duel' && gameBusy ? 'id="duel-progress" tabindex="-1"' : ''}>${guidance}</div></div>`;
+  return `<div class="board-frame"><div class="board-coordinates">${boardCoordinates()}<div class="board${mode === 'helper' ? ' helper-board' : ''}" id="${target}" role="group" aria-label="a〜i列・1〜5段の盤面" ${locked ? '' : 'aria-describedby="board-keys"'}>${Array.from({ length: 45 }, (_, i) => boardCell(state, i, recommendation, numbers.get(i), false, locked)).join('')}${itemBoundaries(state)}</div></div><div class="board-foot" ${mode === 'duel' && gameBusy ? 'id="duel-progress" tabindex="-1"' : ''}>${guidance}${locked ? '' : '<span id="board-keys">矢印キーで移動、Enter またはスペースで選択</span>'}</div></div>`;
 }
 function renderCpuBoard(): string {
   if (!game || game.result === 'playing' || !showCpuBoard) return '';
@@ -788,6 +790,7 @@ async function beginDuel() {
     const board = await sample(currentPreset.id);
     if (request !== duelRequest) return;
     game = new Game(board, currentPreset);
+    boardCursor.duel = 0;
     selected = null;
     showCpuBoard = false;
     continuing = false;
@@ -859,6 +862,45 @@ function tracedCells(start: number, end: number): number[] {
 function wireBoard() {
   const board = document.querySelector<HTMLElement>('#player-board');
   if (!board) throw Error('Board element missing');
+  if (duelBoardLocked()) return;
+  const cells = board.querySelectorAll<HTMLButtonElement>('button[data-cell]');
+  board.addEventListener('focusin', (event) => {
+    const cell = event.target;
+    if (!(cell instanceof HTMLButtonElement)) return;
+    cells[boardCursor[mode]].tabIndex = -1;
+    boardCursor[mode] = Number(cell.dataset.cell);
+    cell.tabIndex = 0;
+  });
+  board.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const cell = boardCursor[mode];
+    const column = cell % 9;
+    let next = cell;
+    switch (event.key) {
+      case 'ArrowLeft':
+        if (column > 0) next--;
+        break;
+      case 'ArrowRight':
+        if (column < 8) next++;
+        break;
+      case 'ArrowUp':
+        if (cell >= 9) next -= 9;
+        break;
+      case 'ArrowDown':
+        if (cell < 36) next += 9;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    cells[next].focus();
+  });
+  board.addEventListener('click', (event) => {
+    if (mode === 'helper' && event.detail !== 0) return;
+    const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-cell]');
+    if (cell) selectedAnchor(Number(cell.dataset.cell));
+  });
+  if (mode !== 'helper') return;
   let pointerId: number | null = null;
   let start: number | null = null;
   let end: number | null = null;
@@ -867,7 +909,7 @@ function wireBoard() {
     return element && board.contains(element) ? Number(element.dataset.cell) : null;
   };
   board.addEventListener('pointerdown', (event) => {
-    if (!event.isPrimary || event.button !== 0 || pointerId !== null || duelBoardLocked()) return;
+    if (!event.isPrimary || event.button !== 0 || pointerId !== null) return;
     const cell = hit(event.clientX, event.clientY);
     if (cell === null) return;
     pointerId = event.pointerId;
@@ -876,7 +918,7 @@ function wireBoard() {
     board.setPointerCapture(event.pointerId);
   });
   board.addEventListener('pointermove', (event) => {
-    if (event.pointerId !== pointerId || start === null || mode !== 'helper') return;
+    if (event.pointerId !== pointerId || start === null) return;
     const cell = hit(event.clientX, event.clientY);
     if (cell === null || cell === end) return;
     end = cell;
@@ -893,7 +935,8 @@ function wireBoard() {
     const first = start;
     const last = hit(event.clientX, event.clientY) ?? end ?? first;
     start = end = null;
-    if (mode === 'helper' && first !== last) {
+    if (first !== last) {
+      boardCursor.helper = first;
       selected = first;
       kind = 'empty';
       manualShape = false;
@@ -916,11 +959,6 @@ function wireBoard() {
   };
   board.addEventListener('pointercancel', cancelGesture);
   board.addEventListener('lostpointercapture', cancelGesture);
-  board.addEventListener('click', (event) => {
-    if (event.detail !== 0) return;
-    const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-cell]');
-    if (cell) selectedAnchor(Number(cell.dataset.cell));
-  });
 }
 function selectPreset(id: string): void {
   cancelPetting();
@@ -935,6 +973,7 @@ function selectPreset(id: string): void {
   helper = emptyState();
   helperHistory.length = 0;
   selected = draft = null;
+  boardCursor.helper = 0;
   manualShape = rotated = false;
   anchor = 0;
   kind = 'empty';

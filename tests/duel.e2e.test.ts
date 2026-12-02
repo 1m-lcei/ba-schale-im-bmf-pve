@@ -109,8 +109,29 @@ test('solver retries preserve the board, display error text, and return keyboard
     await page.goto(`http://127.0.0.1:${address.port}`);
     await page.locator('.recommend-card[aria-busy="false"]').waitFor();
     await hold();
-    await press('#player-board [data-cell="6"]');
-    await press('#helper-confirm');
+    await page.locator('#preset-select').focus();
+    await page.keyboard.press('Tab');
+    await assertFocus('#player-board [data-cell="0"]');
+    for (const key of ['ArrowLeft', 'ArrowUp']) await page.keyboard.press(key);
+    await assertFocus('#player-board [data-cell="0"]');
+    for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowRight');
+    await assertFocus('#player-board [data-cell="8"]');
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+    await assertFocus('#player-board [data-cell="44"]');
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp');
+    for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.locator('#player-board [aria-pressed="true"]').count(), 0);
+    await page.keyboard.press('Space');
+    await assertFocus('#player-board [data-cell="6"][tabindex="0"]');
+    await page.keyboard.press('Tab');
+    await assertFocus('#cancel-draft');
+    await page.keyboard.press('Shift+Tab');
+    await assertFocus('#player-board [data-cell="6"]');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await assertFocus('#helper-confirm');
+    await page.keyboard.press('Enter');
+    await assertFocus('#player-board [data-cell="6"][tabindex="0"]');
     await finish(detail);
     const helperMessage = page.locator('[aria-labelledby="input-title"] .message.error');
     assert.equal(await helperMessage.textContent(), detail);
@@ -146,7 +167,9 @@ test('solver retries preserve the board, display error text, and return keyboard
     await page.keyboard.press('Enter');
 
     await hold();
-    await press('#duel-open');
+    await page.keyboard.press('Tab');
+    await assertFocus('#duel-open');
+    await page.keyboard.press('Enter');
     await assertFocus('#duel-progress');
     await finish(detail);
     await assertFocus('#duel-open');
@@ -191,6 +214,61 @@ test('solver retries preserve the board, display error text, and return keyboard
   } finally {
     await browser?.close();
     await server.close();
+  }
+});
+
+test('touch drags record helper rectangles and scroll both duel boards', { timeout: 45_000 }, async () => {
+  await using server = await startTestServer(project);
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 640 }, isMobile: true, hasTouch: true });
+    await page.route('**/src/solver-client.ts*', (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: `export const resetSolver = () => {};
+          export const sample = async () => ${JSON.stringify(board)};
+          export const recommend = async (state) => ({ cell: ${JSON.stringify(occupied)}.find(cell => !state.opened.includes(cell)), valid: true });`,
+      }),
+    );
+    await page.goto(server.url);
+    await page.locator('.recommend-card[aria-busy="false"]').waitFor();
+    const touch = await page.context().newCDPSession(page);
+    const drag = async (selector: string, from: number, to: number) => {
+      const board = page.locator(selector);
+      await board.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      const start = await board.locator(`[data-cell="${from}"]`).boundingBox();
+      const end = await board.locator(`[data-cell="${to}"]`).boundingBox();
+      assert.ok(start && end);
+      const initialScroll = await page.evaluate(() => scrollY);
+      const x = start.x + start.width / 2;
+      const y = start.y + start.height / 2;
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let step = 1; step <= 4; step++) {
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: x + ((end.x - start.x) * step) / 4, y: y + ((end.y - start.y) * step) / 4 }],
+        });
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      return initialScroll;
+    };
+    await drag('#player-board', 10, 20);
+    assert.equal(await page.locator('#player-board .draft').count(), 4);
+    await page.locator('#duel-tab').click();
+    await page.locator('#duel-open').waitFor();
+    const playerScroll = await drag('#player-board', 40, 4);
+    await page.waitForFunction((start) => scrollY > start + 20, playerScroll);
+    assert.equal(await page.locator('#player-board [aria-pressed="true"]').count(), 0);
+    assert.deepEqual(await openedCells(page), []);
+    await page.locator('#player-board [data-cell="0"]').tap();
+    assert.equal(await page.locator('#player-board [data-cell="0"]').getAttribute('aria-pressed'), 'true');
+    await page.locator('#duel-open').tap();
+    for (const cell of occupied.slice(1)) await selectAndOpen(page, cell);
+    await page.locator('#toggle-cpu').tap();
+    const cpuScroll = await drag('.cpu-board', 4, 40);
+    await page.waitForFunction((start) => scrollY < start - 20, cpuScroll);
+  } finally {
+    await browser.close();
   }
 });
 
