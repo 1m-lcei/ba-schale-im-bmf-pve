@@ -948,7 +948,6 @@ function selectPreset(id: string): void {
   gestureActive = pendingRender = showBoardWithDraft = false;
   if (mode === 'helper') void updateAdvice();
   else void beginDuel();
-  render();
   document.querySelector<HTMLElement>('#preset-select')?.focus();
 }
 function wire(): void {
