@@ -21,16 +21,23 @@ function runnerSource(project) {
 }
 
 export function runnerBuildSource(project, backend, source = runnerSource(project)) {
-  const files =
-    backend === 'netwasm'
-      ? { project: 'tools/NetWasmBridge/NetWasmBridge.csproj', cudaShim: 'tools/NetWasmBridge/CudaOwner.cs' }
-      : { project: 'tools/RunnerBridge/RunnerBridge.csproj' };
+  const files = {
+    packages: 'tools/Directory.Packages.props',
+    globalJson: 'global.json',
+    buildRunner: 'tools/build-runner.mjs',
+    ...(backend === 'netwasm'
+      ? {
+          buildNetWasm: 'tools/build-netwasm.mjs',
+          project: 'tools/NetWasmBridge/NetWasmBridge.csproj',
+          cudaShim: 'tools/NetWasmBridge/CudaOwner.cs',
+        }
+      : { project: 'tools/RunnerBridge/RunnerBridge.csproj' }),
+  };
   return {
     runnerCommit: source.runnerCommit,
     runnerDirty: source.runnerDirty,
     sourceSha256: {
       bridge: source.bridgeSha256,
-      packages: fileSha256(resolve(project, 'tools/Directory.Packages.props')),
       ...Object.fromEntries(Object.entries(files).map(([key, path]) => [key, fileSha256(resolve(project, path))])),
     },
   };

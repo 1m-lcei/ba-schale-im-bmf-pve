@@ -94,6 +94,7 @@ bun run benchmark:netwasm
 ```
 
 比較結果は `artifacts/netwasm/comparison-default.json` に出力する。標準.NET版の配布ディレクトリは `NETWASM_DOTNET_DIST` で指定できる。
+比較前に、各配布物のマニフェストを現在のランナー参照、ブリッジ、ビルドスクリプト（コマンドラインのビルド設定を含む）、`global.json` と照合する。不一致の場合は該当する配布物を再ビルドする。
 
 ランナーの参照更新に伴い照合用フィクスチャを再生成する場合は、次を実行して差分を確認する。
 

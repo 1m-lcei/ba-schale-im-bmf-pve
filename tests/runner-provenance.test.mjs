@@ -3,7 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { runnerBundleSha256, runnerManifestName, verifyRunnerManifest } from '../tools/runner-provenance.mjs';
+import { fileURLToPath } from 'node:url';
+import {
+  fileSha256,
+  runnerBuildSource,
+  runnerBundleSha256,
+  runnerManifestName,
+  verifyRunnerManifest,
+} from '../tools/runner-provenance.mjs';
 
 test('rejects a missing, stale or mismatched .NET runner distribution', (t) => {
   const root = mkdtempSync(resolve(tmpdir(), 'runner-provenance-'));
@@ -42,4 +49,38 @@ test('rejects a missing, stale or mismatched .NET runner distribution', (t) => {
   assert.deepEqual(verify(), manifest);
   writeFileSync(wasm, 'different assembly');
   assert.throws(verify, /Runner files mismatch/);
+});
+
+test('requires current SDK and publish scripts for both runner distributions', (t) => {
+  const root = mkdtempSync(resolve(tmpdir(), 'runner-provenance-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(resolve(root, 'runner.wasm'), 'original assembly');
+  const bundleSha256 = runnerBundleSha256(root);
+  const project = fileURLToPath(new URL('..', import.meta.url));
+  const runner = { runnerCommit: 'current-runner', runnerDirty: false, bridgeSha256: 'current-bridge' };
+  const commonInputs = { globalJson: 'global.json', buildRunner: 'tools/build-runner.mjs' };
+
+  for (const [backend, inputs] of [
+    ['dotnet', commonInputs],
+    ['netwasm', { ...commonInputs, buildNetWasm: 'tools/build-netwasm.mjs' }],
+  ]) {
+    const source = runnerBuildSource(project, backend, runner);
+    const manifest = { ...source, backend, bundleSha256 };
+    const writeManifest = (sourceSha256) =>
+      writeFileSync(resolve(root, runnerManifestName), JSON.stringify({ ...manifest, sourceSha256 }));
+
+    for (const [name, path] of Object.entries(inputs)) {
+      assert.equal(source.sourceSha256[name], fileSha256(resolve(project, path)));
+      const stale = { ...source.sourceSha256 };
+      delete stale[name];
+      writeManifest(stale);
+      const rebuild = new RegExp(`Source mismatch \\(${name}\\).*Rebuild the site`);
+      assert.throws(() => verifyRunnerManifest(root, backend, source), rebuild);
+      writeManifest({ ...stale, [name]: 'previous input hash' });
+      assert.throws(() => verifyRunnerManifest(root, backend, source), rebuild);
+    }
+
+    writeManifest(source.sourceSha256);
+    assert.deepEqual(verifyRunnerManifest(root, backend, source), manifest);
+  }
 });
