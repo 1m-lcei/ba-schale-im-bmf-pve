@@ -1580,11 +1580,12 @@ p {
   margin: 0 auto 12px;
 }
 .about-brand h2 {
-  margin-bottom: 20px;
+  margin-bottom: 2px;
   font-size: 18px;
   font-weight: 800;
 }
-.about-note {
+.about-version {
+  margin: 0 0 16px;
   color: light-dark(#53677e, #b2c3d8);
   font-size: 12px;
 }

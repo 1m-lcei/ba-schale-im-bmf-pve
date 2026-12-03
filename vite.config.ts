@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
+import packageJson from './package.json' with { type: 'json' };
 import { loadAchievementDefinitions } from './tools/achievements.ts';
 import { creditsFile, frontendNotices, noticeFile } from './tools/browser-notices.mjs';
 
@@ -8,7 +9,10 @@ export default defineConfig(({ command, mode }) => {
   const definitions = loadAchievementDefinitions(command);
   return {
     base: './',
-    define: { 'import.meta.env.VITE_RUNNER_BACKEND': JSON.stringify(mode === 'dotnet' ? 'dotnet' : 'netwasm') },
+    define: {
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify(packageJson.version),
+      'import.meta.env.VITE_RUNNER_BACKEND': JSON.stringify(mode === 'dotnet' ? 'dotnet' : 'netwasm'),
+    },
     server: { watch: { ignored: ['**/bin/**', '**/obj/**', '**/dependencies/**', '**/artifacts/**', '**/.tmp/**'] } },
     build: { sourcemap: false },
     plugins: [

@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
+import packageJson from '../package.json' with { type: 'json' };
 import { renderedText } from './rendered-text';
 import { startPreviewServer, startTestServer } from './test-server';
 
@@ -181,7 +182,8 @@ async function assertExternalIcons(page: Page, pathPrefix = '/'): Promise<void> 
     ['#theme-toggle .moon', 'icons.svg', 'moon'],
     ['#about-dialog .about-mark', 'perotei.svg', 'app-icon'],
     ['#about-dialog .about-links a:first-child .link-icon', 'icons.svg', 'home'],
-    ['#about-dialog .about-links a:last-child .link-icon', 'icons.svg', 'x'],
+    ['#about-dialog .about-links a:nth-child(2) .link-icon', 'icons.svg', 'x'],
+    ['#about-dialog .about-links a:last-child .link-icon', 'icons.svg', 'github'],
     ['#preset-close svg', 'icons.svg', 'close'],
     ['#achievements-close svg', 'icons.svg', 'close'],
     ['#about-close svg', 'icons.svg', 'close'],
@@ -200,6 +202,7 @@ async function assertExternalIcons(page: Page, pathPrefix = '/'): Promise<void> 
 
 async function assertAboutContent(page: Page): Promise<void> {
   assert.equal(await renderedText(page.locator('#about-title')), 'ペロ決算 次の一手＆CPU対戦');
+  assert.equal(await renderedText(page.locator('#about-title + .about-version')), `v${packageJson.version}`);
   assert.equal(await page.locator('#about-dialog p').filter({ hasText: 'ペロ決算 次の一手＆CPU対戦' }).count(), 0);
   const links = await page.locator('#about-dialog .about-links a').evaluateAll((elements) =>
     elements.map((element) => {
@@ -215,12 +218,19 @@ async function assertAboutContent(page: Page): Promise<void> {
       };
     }),
   );
-  assert.equal(links.length, 2);
+  assert.equal(links.length, 3);
   assert.ok(Math.abs(links[0].centerY - links[1].centerY) < 1, 'related links share one inline row');
-  assert.ok(links[0].right < links[1].left, 'links have horizontal spacing');
   const dialog = await page.locator('#about-dialog').boundingBox();
   assert.ok(dialog);
-  assert.ok(Math.abs((links[0].left + links[1].right) / 2 - (dialog.x + dialog.width / 2)) < 2, 'links are centered');
+  const rows = links[2].centerY === links[0].centerY ? [links] : [links.slice(0, 2), links.slice(2)];
+  for (const row of rows) {
+    assert.ok(
+      row.every((link, i) => i === 0 || row[i - 1].right < link.left),
+      'links have horizontal spacing',
+    );
+    const center = (row[0].left + row[row.length - 1].right) / 2;
+    assert.ok(Math.abs(center - (dialog.x + dialog.width / 2)) < 2, 'each row of links is centered');
+  }
   for (const link of links) {
     assert.match(link.display, /^(?:inline-)?flex$/, 'flex items may blockify inline-flex in computed style');
     assert.equal(link.background, 'rgba(0, 0, 0, 0)', 'links are inline text, not filled tiles');
@@ -229,6 +239,7 @@ async function assertAboutContent(page: Page): Promise<void> {
   for (const selector of [
     '.about-mark',
     '.about-links a:first-child .link-icon',
+    '.about-links a:nth-child(2) .link-icon',
     '.about-links a:last-child .link-icon',
   ])
     await assertRenderedUse(page, `#about-dialog ${selector} use`);
@@ -282,10 +293,11 @@ async function assertAbout(page: Page, width: number): Promise<void> {
     assert.equal(await dialog.getByRole('button', { name: '閉じる' }).count(), 1);
     assert.equal(await dialog.locator('a[href="https://1m-lcei.github.io/"]').count(), 1);
     assert.equal(await dialog.locator('a[href="https://x.com/1m_lcei"]').count(), 1);
-    assert.equal(await dialog.locator('a[href*="github.com"]').count(), 0, 'no guessed repository link');
+    const github = dialog.getByRole('link', { name: 'GitHub', exact: true });
+    assert.equal(await github.getAttribute('href'), 'https://github.com/1m-lcei/ba-schale-im-bmf-pve');
+    assert.equal(await github.getAttribute('target'), '_blank');
+    assert.equal(await github.getAttribute('rel'), 'noopener noreferrer');
     assert.ok(await dialog.getByText('ペロ決算', { exact: true }).isVisible());
-    assert.ok(await dialog.getByText(/非公式/).isVisible());
-    assert.ok(await dialog.getByText(/ファン/).isVisible());
     assert.ok(await dialog.locator('img, svg').count(), 'About includes the tool icon');
     await assertAboutContent(page);
     await assertFits(page, '#about-dialog');
