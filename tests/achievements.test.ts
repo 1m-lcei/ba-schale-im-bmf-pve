@@ -103,6 +103,7 @@ test('production build fails without private data and succeeds with CI env alone
     await copyFile(resolve(project, 'tools/browser-notices.mjs'), join(directory, 'tools/browser-notices.mjs'));
     await copyFile(resolve(project, 'index.html'), join(directory, 'index.html'));
     await copyFile(resolve(project, 'LICENSE'), join(directory, 'LICENSE'));
+    await copyFile(resolve(project, 'package.json'), join(directory, 'package.json'));
     await copyFile(resolve(project, 'vite.config.ts'), join(directory, 'vite.config.ts'));
 
     const environment = { ...process.env };
